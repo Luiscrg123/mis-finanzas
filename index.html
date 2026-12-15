@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Mis Finanzas</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Mis Finanzas</h1>
+    <div class="month-nav">
+      <button id="prevMonth" aria-label="Mes anterior">‹</button>
+      <input type="month" id="monthPicker">
+      <button id="nextMonth" aria-label="Mes siguiente">›</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="resumen" class="active">Resumen</button>
+    <button data-tab="movimientos">Movimientos</button>
+    <button data-tab="fijos">Gastos fijos</button>
+    <button data-tab="respaldo">Respaldo</button>
+  </nav>
+
+  <main>
+    <!-- RESUMEN -->
+    <section id="tab-resumen" class="tab active">
+      <div class="kpis">
+        <div class="kpi"><span>Ingresos</span><strong id="kpiIngresos" class="pos">S/ 0.00</strong></div>
+        <div class="kpi"><span>Gastos</span><strong id="kpiGastos" class="neg">S/ 0.00</strong></div>
+        <div class="kpi"><span>Balance</span><strong id="kpiBalance">S/ 0.00</strong></div>
+        <div class="kpi"><span>Tasa de ahorro</span><strong id="kpiAhorro">0%</strong></div>
+      </div>
+      <div class="kpis small">
+        <div class="kpi"><span>Gastos fijos</span><strong id="kpiFijos">S/ 0.00</strong></div>
+        <div class="kpi"><span>Gastos variables</span><strong id="kpiVariables">S/ 0.00</strong></div>
+        <div class="kpi"><span>Fijos pendientes de pago</span><strong id="kpiPendientes">S/ 0.00</strong></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>¿En qué gasto?</h2>
+          <div id="catChart" class="chart"></div>
+        </div>
+        <div class="card">
+          <h2>Últimos 6 meses</h2>
+          <div id="trendChart" class="chart"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MOVIMIENTOS -->
+    <section id="tab-movimientos" class="tab">
+      <div class="card">
+        <h2>Nuevo movimiento</h2>
+        <form id="txForm" class="form-grid">
+          <label>Tipo
+            <select id="txTipo">
+              <option value="gasto">Gasto</option>
+              <option value="ingreso">Ingreso</option>
+            </select>
+          </label>
+          <label>Fecha <input type="date" id="txFecha" required></label>
+          <label>Monto (S/) <input type="number" id="txMonto" step="0.01" min="0.01" required></label>
+          <label>Categoría <select id="txCategoria"></select></label>
+          <label class="wide">Descripción <input type="text" id="txDesc" maxlength="80" placeholder="Ej. Almuerzo, sueldo, Netflix..."></label>
+          <label>Medio
+            <select id="txMedio">
+              <option>Efectivo</option><option>Débito</option><option>Crédito</option><option>Yape/Plin</option><option>Transferencia</option>
+            </select>
+          </label>
+          <div class="form-actions">
+            <input type="hidden" id="txId">
+            <button type="submit" class="primary" id="txSubmit">Agregar</button>
+            <button type="button" id="txCancel" hidden>Cancelar</button>
+          </div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="row-between">
+          <h2>Movimientos del mes</h2>
+          <input type="search" id="txSearch" placeholder="Buscar...">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>
+            <tbody id="txBody"></tbody>
+          </table>
+        </div>
+        <p id="txEmpty" class="muted">No hay movimientos este mes.</p>
+      </div>
+    </section>
+
+    <!-- FIJOS -->
+    <section id="tab-fijos" class="tab">
+      <div class="card">
+        <h2>Agregar gasto fijo</h2>
+        <p class="muted">Alquiler, servicios, internet, suscripciones, cuotas... Se repiten cada mes.</p>
+        <form id="fxForm" class="form-grid">
+          <label class="wide">Nombre <input type="text" id="fxNombre" maxlength="60" required></label>
+          <label>Monto (S/) <input type="number" id="fxMonto" step="0.01" min="0.01" required></label>
+          <label>Día de pago <input type="number" id="fxDia" min="1" max="31" value="1" required></label>
+          <label>Categoría <select id="fxCategoria"></select></label>
+          <div class="form-actions"><button type="submit" class="primary">Guardar</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Estado de gastos fijos del mes</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Día</th><th>Nombre</th><th>Categoría</th><th class="num">Monto</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="fxBody"></tbody>
+          </table>
+        </div>
+        <p id="fxEmpty" class="muted">Aún no registras gastos fijos.</p>
+        <p class="total-line">Total fijo mensual: <strong id="fxTotal">S/ 0.00</strong></p>
+      </div>
+    </section>
+
+    <!-- RESPALDO -->
+    <section id="tab-respaldo" class="tab">
+      <div class="card">
+        <h2>Dónde están tus datos</h2>
+        <p>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se envían a ningún servidor ni se suben a GitHub. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
+      </div>
+      <div class="card">
+        <h2>Respaldo cifrado</h2>
+        <p class="muted">Cifrado AES-GCM 256 con tu contraseña (PBKDF2, 250 000 iteraciones). Sin la contraseña el archivo no se puede leer, así que puedes guardarlo en Drive o pasarlo a tu celular.</p>
+        <label>Contraseña <input type="password" id="bkPass" autocomplete="new-password"></label>
+        <div class="btn-row">
+          <button id="bkExport" class="primary">Exportar respaldo cifrado</button>
+          <label class="file-btn">Importar respaldo<input type="file" id="bkImport" accept=".json,.finanzas"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Otros</h2>
+        <div class="btn-row">
+          <button id="csvExport">Exportar movimientos a CSV (Excel)</button>
+          <button id="catAdd">Agregar categoría</button>
+          <button id="wipe" class="danger">Borrar todos los datos</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

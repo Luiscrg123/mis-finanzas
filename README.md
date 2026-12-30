@@ -26,9 +26,9 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 
 ## Ingreso con Google
 
-`nube.js` pide a Google un permiso temporal en el navegador y lee o guarda un solo archivo en tu Drive. La página no contiene datos: quien entre con otra cuenta ve una app vacía.
+`nube.js` pide a Google un permiso temporal en el navegador y lee o guarda un solo archivo en tu Drive. La página no contiene datos, y con el público *Personal* Google rechaza cualquier otra cuenta.
 
-- **Activarlo:** crea en Google Cloud un ID de cliente OAuth de tipo *Aplicación web*, con origen autorizado `https://<usuario>.github.io`, habilita la API de Drive y pon el ID en `GOOGLE_CLIENTE`. El ID es público. Deja la app *En producción*: en modo *Testing* el permiso vence a los 7 días.
+- **Activarlo:** crea en Google Cloud un ID de cliente OAuth de tipo *Aplicación web*, con origen autorizado `https://<usuario>.github.io`, habilita la API de Drive y pon el ID en `GOOGLE_CLIENTE`. El ID es público. Al crear el proyecto elige el público *Personal*: Google solo deja entrar a la cuenta que lo creó, sin verificación ni vencimiento a los 7 días. Esa elección no se puede cambiar después.
 - **Varios equipos:** cada cambio se une con lo que haya en Drive. Si dos equipos cambian el mismo dato, queda el último en guardar.
 - **Sin conexión o con el permiso vencido:** los cambios pendientes quedan cifrados (AES-GCM 256) en el navegador. La clave está en el archivo de Drive, así que sin entrar no se pueden leer.
 - **Primer ingreso:** ofrece pasar a Drive lo que el navegador tenía guardado y lo borra de ahí después de comprobar la copia.

@@ -19,6 +19,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Gráfico de gastos por categoría y tendencia de los últimos 6 meses.
 - Gastos fijos recurrentes con día de pago y botón "Marcar pagado".
 - Ingresos fijos por semana o por mes, con botón "Lo recibí".
+- Por cobrar: quién te debe y cuánto, con pagos parciales. No cuenta como ingreso hasta que te pagan.
 - Deudas: préstamos en cuotas y tarjetas de crédito, con lo que falta pagar y cuándo vence.
 - Suscripciones: próximos cobros, pruebas por terminar y aviso si una cancelada vuelve a cobrar.
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
@@ -58,6 +59,13 @@ Pruebas: `node --test tests/*.test.js`
 - El pago de un recibo cargado no suma como gasto, porque sus compras ya suman.
 - Si los movimientos no suman lo que dice el recibo, no agrega nada.
 
+## Por cobrar
+
+- Una cuenta por persona, en la pestaña Ingresos. Puede deber varias cosas y pagar por partes.
+- Cada pago es un solo ingreso. Un yapeo o Plin del correo se descuenta solo si el nombre anotado tiene al menos nombre y apellido, desde el día en que se anotó la deuda y mientras quede saldo.
+- Si paga de más, el sobrante cuenta como ingreso pero no queda a favor de deudas futuras.
+- Si la persona también tiene un ingreso fijo, su pago va al ingreso fijo, salvo que sea justo lo que debe. Se puede cambiar con "Me pagó" → Descontar.
+
 ## Suscripciones
 
 - Une los cobros del mismo servicio con un mes o un año de diferencia y casi el mismo monto. Con un solo cobro queda "Por confirmar".
@@ -68,7 +76,7 @@ Pruebas: `node --test tests/*.test.js`
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `suscripciones.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

@@ -50,6 +50,7 @@ function normalize(s) {
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
     deudas: Array.isArray(s.deudas) ? s.deudas : [],
     ingresos: Array.isArray(s.ingresos) ? s.ingresos : [],
+    cobrar: Array.isArray(s.cobrar) ? s.cobrar : [],
     suscripciones: { avisos: [], manuales: [], ajustes: {}, ...s.suscripciones },
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
@@ -249,6 +250,7 @@ function render() {
   renderSummary(); renderTx(); renderFijos();
   window.renderDeudas?.();
   window.renderIngresos?.();
+  window.renderCobrar?.();
   window.renderSuscripciones?.();
   window.renderCorreo?.();
 }
@@ -481,7 +483,7 @@ function renderTx() {
   $('txBody').innerHTML = tx.map(t => `
     <tr>
       <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
-      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
+      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.cobroId ? '<span class="tag">te debía</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
       <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
       <td class="num ${t.tipo === 'ingreso' ? 'pos' : t.tipo === 'pago' ? 'muted' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>

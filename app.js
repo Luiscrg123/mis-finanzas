@@ -1,5 +1,5 @@
 'use strict';
-/* Mis Finanzas: todo se guarda en localStorage de este navegador. Nada se envía a ningún servidor. */
+/* Mis Finanzas: todo se guarda en localStorage de este navegador. correo.js es lo único que usa la red. */
 
 const STORE_KEY = 'mis-finanzas-v1';
 const DEFAULT_CATS = {
@@ -32,7 +32,13 @@ function normalize(s) {
     tx: Array.isArray(s.tx) ? s.tx : [],
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
+    correo: normalizeCorreo(s.correo),
   };
+}
+function normalizeCorreo(c) {
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5);
+  const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], reglas: {}, ...c };
 }
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
@@ -84,7 +90,9 @@ $('txForm').onsubmit = e => {
   if (!(data.monto > 0) || !data.fecha) return;
   if (id) {
     const t = state.tx.find(x => x.id === id);
+    const antes = t.categoria;
     Object.assign(t, data);
+    window.correoAlEditar?.(t, antes);
     toast('Movimiento actualizado');
   } else {
     state.tx.push({ id: uid(), ...data });
@@ -112,6 +120,7 @@ function editTx(id) {
 }
 function deleteTx(id) {
   if (!confirm('¿Eliminar este movimiento?')) return;
+  window.correoAlBorrar?.(state.tx.find(x => x.id === id));
   state.tx = state.tx.filter(x => x.id !== id); save(); render();
 }
 
@@ -139,6 +148,7 @@ function pagarFijo(id) {
 }
 function desmarcarFijo(id) {
   const f = state.fijos.find(x => x.id === id); const p = f && fijoPago(f); if (!p) return;
+  window.correoAlBorrar?.(p);
   state.tx = state.tx.filter(t => t !== p); save(); render();
 }
 function editFijo(id) {
@@ -170,6 +180,7 @@ function render() {
   fillCats($('fxCategoria'), 'gasto', $('fxCategoria').value);
   if (!$('txId').value) resetTxForm();
   renderSummary(); renderTx(); renderFijos();
+  window.renderCorreo?.();
 }
 
 function renderSummary() {

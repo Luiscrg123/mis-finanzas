@@ -120,9 +120,39 @@
 
     <!-- RESPALDO -->
     <section id="tab-respaldo" class="tab">
+      <div class="card" id="correoCard">
+        <h2>Gastos desde tu correo</h2>
+        <p class="muted">Agrega solos los consumos con tarjeta BCP, los pagos con QR y los Plin del BBVA que te avisan por Gmail.</p>
+        <div class="form-grid">
+          <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
+          <label>Leer desde <input type="date" id="coDesde"></label>
+          <label>Tipo de cambio (S/ por US$) <input type="number" id="coTc" step="0.001" min="0" placeholder="Solo si pagas en dólares"></label>
+        </div>
+        <div id="coPasos">
+          <ol>
+            <li>Entra a <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con el Gmail donde recibes los avisos.</li>
+            <li>Borra lo que haya en <strong>Código.gs</strong> y pega esto: <button type="button" id="coCodigo">Copiar código</button></li>
+            <li>En <strong>Configuración del proyecto</strong> activa "Mostrar el archivo de manifiesto appsscript.json". Ábrelo en el editor, reemplázalo con esto y guarda: <button type="button" id="coManifiesto">Copiar manifiesto</button></li>
+            <li>Elige <strong>Implementar → Nueva implementación → Aplicación web</strong>, ejecutar como <strong>Yo</strong>, acceso <strong>Cualquier usuario</strong>. Autoriza la lectura de tu Gmail. Google mostrará "app no verificada" porque el script es tuyo: entra en Configuración avanzada y continúa.</li>
+            <li>Pega aquí la dirección que termina en <strong>/exec</strong>:</li>
+          </ol>
+          <form id="coForm" class="form-grid">
+            <label class="wide">Dirección del script <input type="url" id="coUrl" required placeholder="https://script.google.com/macros/s/.../exec"></label>
+            <div class="form-actions"><button type="submit" class="primary">Conectar</button></div>
+          </form>
+        </div>
+        <div id="coEstado" hidden>
+          <p id="coUltima"></p>
+          <div class="btn-row">
+            <button type="button" id="coSync" class="primary">Sincronizar ahora</button>
+            <button type="button" id="coQuitar">Desconectar</button>
+          </div>
+        </div>
+        <p id="coNota" class="warn" role="status"></p>
+      </div>
       <div class="card">
         <h2>Dónde están tus datos</h2>
-        <p>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se envían a ningún servidor ni se suben a GitHub. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
+        <p>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se suben a GitHub ni a ningún servidor. Si conectas tu correo, la app solo consulta el script de tu propia cuenta de Google para traer los avisos. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
       </div>
       <div class="card">
         <h2>Respaldo cifrado</h2>
@@ -146,5 +176,6 @@
 
   <div id="toast" role="status"></div>
   <script src="app.js"></script>
+  <script src="correo.js"></script>
 </body>
 </html>

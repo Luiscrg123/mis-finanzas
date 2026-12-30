@@ -1,0 +1,77 @@
+'use strict';
+/* Todos los datos de estas pruebas son inventados. */
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { nombreComercio, esPropio, aplicarAvisos } = require('../correo.js');
+
+const gs = vm.createContext({});
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8'), gs);
+const leer = html => { const r = gs.interpretar(gs.aTexto(html), Date.parse('2026-03-02T01:30:00Z')); return r && { ...r }; };
+
+const bcp = (monto, tarjeta, comercio) => `<style>p{}</style><p>Hola <b>Ana,</b></p><p>Realizaste un consumo de <b>${monto}</b> con tu <b>Tarjeta de ${tarjeta} BCP</b> en <b>${comercio}.</b></p>
+<p>Por tu seguridad, te enviamos los <b>datos</b></p><td>Total del consumo</td><td>${monto}</td><td>Fecha y hora</td><td><a>01 de marzo de 2026 - 08:30 PM</a></td>
+<td>Empresa</td> <td><b>${comercio}</b></td><td>Número de operación</td><td>1</td>`;
+
+test('BCP débito, crédito, dólares y miles', () => {
+  assert.deepStrictEqual(leer(bcp('S/ 1,250.50', 'Débito', 'IZI*TIENDA X*001')),
+    { tipo: 'gasto', medio: 'Débito', comercio: 'IZI*TIENDA X*001', moneda: 'PEN', monto: 1250.5, fecha: '2026-03-01' });
+  const c = leer(bcp('US$ 20.00', 'Crédito', 'WEB'));
+  assert.deepStrictEqual([c.medio, c.moneda, c.monto], ['Crédito', 'USD', 20]);
+});
+test('BBVA Plin y QR, BCP devolución y aviso desconocido', () => {
+  const p = leer("<p>Plineaste S/&nbsp;9.50&nbsp;a Rosa M Paz T</p><p>Detalles de tu plineo</p><td>ITF:</td><td>S/&nbsp;0.00</td><td>Fecha y hora:</td><td>5 de setiembre, 2026 13:55</td>");
+  assert.deepStrictEqual([p.comercio, p.monto, p.fecha, p.medio], ['PLIN-Rosa M Paz T', 9.5, '2026-09-05', 'Yape/Plin']);
+  assert.strictEqual(leer('<p>Plineaste S/&nbsp;1,190&nbsp;a ANA PEREZ SOTO</p><p>Detalles de tu plineo</p>').monto, 1190); // el BBVA omite los decimales .00
+  const q = leer('<p>Importe pagado </p><p>S/ 5.90</p><p>Fecha de la operaci&oacute;n </p><p>28 de octubre, 2026</p><p>Comercio </p><p>TIENDA Y</p><p>Forma de pago </p><p>VISA COMPRAS</p>');
+  assert.deepStrictEqual([q.comercio, q.monto, q.fecha], ['TIENDA Y', 5.9, '2026-10-28']);
+  const d = leer('<p>Se ha devuelto el monto de <b>S/ 2.00</b> a tu <b>cuenta BCP.</b></p><td>Nombre del Comercio</td><td>EBN*MUSICA</td><td>Número de operación</td>');
+  assert.deepStrictEqual([d.tipo, d.comercio, d.fecha], ['devolucion', 'EBN*MUSICA', '2026-03-01']); // sin fecha: usa la del correo, en Lima
+  assert.strictEqual(leer('<p>Activaste tu Token</p>'), null);
+});
+test('nombres y transferencias propias', () => {
+  assert.strictEqual(nombreComercio('IZI*TIENDA X*001'), 'Tienda X');
+  assert.strictEqual(nombreComercio('FACEBK* AB12'), 'Facebook Ads');
+  const yo = 'Ana María Pérez Soto';
+  assert.ok(esPropio('PLIN-Ana M Perez S', yo));
+  assert.ok(esPropio('PLIN-ANA MARIA PEREZ S', yo));
+  assert.ok(!esPropio('PLIN-Ana M Lopez S', yo));
+  assert.ok(!esPropio('ANA MARIA PEREZ', yo));
+});
+
+const estado = () => ({ tx: [], cats: { gasto: ['Alimentación', 'Suscripciones', 'Otros'], ingreso: ['Otros ingresos'] },
+  correo: { nombre: 'Ana María Pérez Soto', tc: 0, ignorados: [], reglas: {} } });
+let n = 0; const id = () => 't' + n++;
+const g = (i, o) => ({ id: 'm' + i, tipo: 'gasto', medio: 'Débito', moneda: 'PEN', monto: 10, fecha: '2026-03-01', comercio: 'PANA MARKET', ...o });
+
+test('no duplica al repetir y no revive borrados', () => {
+  const s = estado();
+  assert.strictEqual(aplicarAvisos(s, [g(1), g(2)], id).nuevos, 2);
+  assert.strictEqual(aplicarAvisos(s, [g(1), g(2)], id).nuevos, 0);
+  assert.strictEqual(s.tx[0].categoria, 'Alimentación');
+  s.correo.ignorados.push('m1'); s.tx = [];
+  aplicarAvisos(s, [g(1)], id);
+  assert.strictEqual(s.tx.length, 0);
+});
+test('enlaza anotados a mano y fijos, omite propios y dólares sin tipo de cambio', () => {
+  const s = estado();
+  s.tx.push({ id: 'a', tipo: 'gasto', monto: 10, fecha: '2026-03-02' }, { id: 'b', tipo: 'gasto', monto: 21, fecha: '2026-03-28', fijoId: 'f' });
+  const items = [g(1), g(2, { monto: 21 }), g(3, { comercio: 'PLIN-Ana M Perez S' }), g(4, { moneda: 'USD' })];
+  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, anulados: 0, enDolares: 1 });
+  s.correo.tc = 3.5;
+  assert.strictEqual(aplicarAvisos(s, items, id).nuevos, 1);
+  assert.strictEqual(s.tx.at(-1).monto, 35);
+});
+test('una devolución anula su compra y no vuelve', () => {
+  const s = estado(), items = [g(2, { tipo: 'devolucion' }), g(1)];
+  assert.strictEqual(aplicarAvisos(s, items, id).anulados, 1);
+  aplicarAvisos(s, items, id);
+  assert.strictEqual(s.tx.length, 0);
+});
+test('descarta datos inválidos y recuerda reglas', () => {
+  const s = estado(); s.correo.reglas['Pana Market'] = 'Otros';
+  aplicarAvisos(s, [g(1), g(2, { id: '"><img>' }), g(3, { monto: 'x' }), null], id);
+  assert.deepStrictEqual(s.tx.map(t => t.categoria), ['Otros']);
+});

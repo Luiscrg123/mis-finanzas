@@ -2,7 +2,8 @@
 /* Deudas: préstamos en cuotas y tarjetas de crédito.
  * Un pago es siempre un movimiento de state.tx con deudaId; aquí no se guarda una copia, así que no puede contarse dos veces.
  * Préstamo: { id, tipo, nombre, cuota, ultima, total, previas, primera }. primera = vencimiento de la cuota previas + 1.
- * Tarjeta:  { id, tipo, nombre, linea, cierre, dia, comprasAnotadas, recibos: [{ vence, monto|null }] }. */
+ * Tarjeta:  { id, tipo, nombre, linea, cierre, dia, comprasAnotadas, recibos: [{ vence, monto|null, correoId? }], usada? }.
+ * usada = { monto, fecha, vistos }: lo usado de la línea según la app del banco, y los pagos que ese monto ya descontaba. */
 
 /* ---- Funciones puras ---- */
 const redondear = n => Math.round(n * 100) / 100;
@@ -24,6 +25,15 @@ function cuotasDe(d, tx) {
   return out;
 }
 
+/* Lo que la app entiende con la fecha puesta en el formulario. */
+function avisoDePago(primera, total, previas) {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(primera)) return '';
+  const dia = +primera.slice(8), n = total - (previas || 0);
+  const larga = iso => new Date(iso + 'T12:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `Se entiende que usted paga el día ${dia} de cada mes${dia > 28 ? ', o el último día si el mes es más corto' : ''}.`
+    + (n === 1 ? ` Le queda 1 cuota, que vence el ${larga(primera)}.` : n > 1 && n <= 600 ? ` Le quedan ${n} cuotas; la última vence el ${larga(masMeses(primera, n - 1))}.` : '');
+}
+
 /* Último cierre anterior a la fecha límite del recibo. */
 function cierreDe(d, vence) {
   const c = masMeses(vence, 0, d.cierre);
@@ -41,6 +51,14 @@ function recibosDe(d, tx) {
   });
 }
 
+/* Todo lo que se debe en una tarjeta: el recibo y, si se anotó, también lo comprado después del cierre. */
+function saldoTarjeta(d, r, tx) {
+  const u = d.usada, falta = r.falta || 0;
+  if (!u || u.fecha <= r.cierra) return { saldo: falta, completo: false };
+  const despues = pagosDe(d, tx).filter(t => !u.vistos.includes(t.id) && t.fecha >= u.fecha).reduce((a, t) => a + t.monto, 0);
+  return { saldo: redondear(Math.max(falta, u.monto - despues)), completo: true };
+}
+
 /* Situación de una deuda en la fecha hoy. pend = lo que toca pagar ahora; saldo = todo lo que falta. */
 function estadoDeuda(d, tx, hoy) {
   if (d.tipo === 'prestamo') {
@@ -50,7 +68,7 @@ function estadoDeuda(d, tx, hoy) {
   }
   const recibos = recibosDe(d, tx), r = recibos.at(-1);
   const proximo = masMeses(r.vence, 1, d.dia);
-  return { recibo: r, proximo, saldo: r.falta || 0, pend: r.falta, vence: r.falta === 0 ? null : r.vence,
+  return { recibo: r, proximo, ...saldoTarjeta(d, r, tx), pend: r.falta, vence: r.falta === 0 ? null : r.vence,
     dias: r.falta === 0 ? null : diasEntre(hoy, r.vence), nuevoCiclo: hoy > r.hasta, fin: false };
 }
 
@@ -113,7 +131,45 @@ function vincularPagos(s, hoy) {
   return n;
 }
 
-if (typeof module !== 'undefined') module.exports = { masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar };
+/* Recibos y avisos de crédito que llegan del correo. Devuelve cuántas deudas creó y cuántas actualizó.
+ * recibo: { id, tipo, emisor, monto, hasta, vence }. credito: { id, tipo, emisor, fecha }, un aviso sin montos. */
+const FECHA_ISO = /^[1-9]\d{3}-\d{2}-\d{2}$/;
+function aplicarDeudas(s, items, nuevoId) {
+  const r = { nuevas: 0, actualizadas: 0 }, validos = items.filter(x => x && /^[\w-]{1,64}$/.test(x.id) && ['Sip', 'BCP'].includes(x.emisor));
+  for (const x of validos.filter(x => x.tipo === 'credito' && FECHA_ISO.test(x.fecha))) {
+    const c = s.correo.creditos ||= {}, previo = c[x.emisor];
+    if (!previo || x.fecha > previo.fecha) c[x.emisor] = { ...previo, fecha: x.fecha };
+  }
+  const recibos = validos.filter(x => x.tipo === 'recibo' && FECHA_ISO.test(x.vence) && FECHA_ISO.test(x.hasta) && Number.isFinite(x.monto) && x.monto >= 0);
+  for (const x of recibos.sort((a, b) => a.vence.localeCompare(b.vence))) {
+    if (s.correo.ignorados.includes(x.id)) continue;
+    const d = s.deudas.find(d => d.tipo === 'tarjeta' && nombreCoincide(d, x.emisor)), nuevo = { vence: x.vence, monto: x.monto, correoId: x.id };
+    if (!d) {
+      if (!x.monto) continue;
+      s.deudas.push({ id: nuevoId(), tipo: 'tarjeta', nombre: 'Tarjeta ' + x.emisor, linea: 0, cierre: +x.hasta.slice(8), dia: +x.vence.slice(8), comprasAnotadas: false, recibos: [nuevo] });
+      r.nuevas++; continue;
+    }
+    if (d.recibos.some(y => y.correoId === x.id)) continue; // ya aplicado: respeta lo que se haya corregido a mano
+    const mismo = d.recibos.find(y => y.vence.slice(0, 7) === x.vence.slice(0, 7));
+    if (mismo) {
+      if (mismo.monto !== x.monto || mismo.vence !== x.vence) r.actualizadas++;
+      Object.assign(mismo, nuevo);
+    } else if (x.vence > d.recibos.at(-1).vence) { d.recibos.push(nuevo); r.actualizadas++; }
+  }
+  return r;
+}
+
+/* Bancos que avisan de un crédito que no está registrado. Un aviso trae como mucho un mes de atraso. */
+function creditosSinRegistrar(s, hoy) {
+  const suyo = (d, banco) => d.tipo === 'prestamo' && (palabras(d.nombre).some(p => p === banco || (banco === 'BCP' && p === 'YAPE')) || d.banco === banco);
+  return Object.entries(s.correo.creditos || {}).filter(([banco, c]) => !c.no && diasEntre(c.fecha, hoy) <= 45 && !s.deudas.some(d => {
+    if (!suyo(d, banco)) return false;
+    const pagos = pagosDe(d, s.tx);
+    return !estadoDeuda(d, s.tx, hoy).fin || (pagos.length > 0 && diasEntre(pagos.at(-1).fecha, c.fecha) <= 35);
+  })).map(([banco, c]) => ({ banco, fecha: c.fecha }));
+}
+
+if (typeof module !== 'undefined') module.exports = { aplicarDeudas, creditosSinRegistrar, avisoDePago, masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -124,27 +180,34 @@ if (typeof document !== 'undefined') {
   const listo = msg => { abierto = null; save(); render(); toast(msg); };
 
   window.deudasVincular = () => { if (state.deudas.length && vincularPagos(state, todayISO())) save(); };
+  window.deudasDelCorreo = items => {
+    const r = aplicarDeudas(state, items, uid);
+    return [r.nuevas && `${r.nuevas} ${r.nuevas === 1 ? 'deuda nueva' : 'deudas nuevas'}`, r.actualizadas && `${r.actualizadas} ${r.actualizadas === 1 ? 'recibo actualizado' : 'recibos actualizados'}`].filter(Boolean).join(' y ');
+  };
   window.deudasPendientes = mes => pendienteEnMes(state, mes);
 
-  const plazo = (dias, vence) => dias < 0 ? ['mal', `Venció hace ${-dias} ${dias === -1 ? 'día' : 'días'}`] : dias === 0 ? ['mal', 'Vence hoy']
-    : [dias <= 5 ? 'ojo' : 'ok', `Vence el ${fechaCorta(vence)}, ${dias === 1 ? 'mañana' : `en ${dias} días`}`];
-  function etiqueta(e) {
+  const plazo = (dias, vence, corta) => dias < 0 ? ['mal', `Venció hace ${-dias} ${dias === -1 ? 'día' : 'días'}`] : dias === 0 ? ['mal', 'Vence hoy']
+    : [dias <= 5 ? 'ojo' : 'ok', `Vence ${corta ? '' : `el ${fechaCorta(vence)}, `}${dias === 1 ? 'mañana' : `en ${dias} días`}`];
+  function etiqueta(e, corta) {
     if (e.fin) return '<span class="badge ok">✓ Terminada</span>';
-    if (e.dias === null) return '<span class="badge ok">✓ Al día</span>';
-    const [c, t] = plazo(e.dias, e.vence); return `<span class="badge ${c}">${esc(t)}</span>`;
+    if (e.dias === null) return `<span class="badge ok">✓ ${e.saldo ? 'Recibo pagado' : 'Al día'}</span>`;
+    const [c, t] = plazo(e.dias, e.vence, corta); return `<span class="badge ${c}">${esc(t)}</span>`;
   }
   const barra = (pct, color) => `<div class="avance"><div style="width:${Math.min(100, Math.max(0, pct))}%;background:${color}"></div></div>`;
 
   function detalle(d, e) {
     if (d.tipo === 'prestamo') return `
-      <p class="deuda-monto">${e.fin ? 'S/ 0.00' : money(e.pend)} <small>${e.fin ? 'por pagar' : `cuota ${e.sig.n} de ${d.total}`}</small></p>
+      <p class="deuda-monto">${money(e.saldo)} <small>debes en total</small></p>
+      ${e.fin ? '' : `<p>Próximo pago: <b>${money(e.pend)}</b>, cuota ${e.sig.n} de ${d.total}</p>`}
       ${barra(e.pagadas / d.total * 100, '#16a34a')}
-      <p class="muted">${e.pagadas} de ${d.total} cuotas pagadas. ${e.fin ? 'No debes nada más.' : `En total te falta ${money(e.saldo)}; terminas el ${fechaCorta(e.cuotas.at(-1).vence)}.`}</p>`;
+      <p class="muted">${e.pagadas} de ${d.total} cuotas pagadas. ${e.fin ? 'No debes nada más.' : `Terminas el ${fechaCorta(e.cuotas.at(-1).vence)}.`}</p>`;
     const r = e.recibo;
     return `
-      <p class="deuda-monto">${r.falta === null ? 'Falta el monto' : money(r.falta)} <small>${r.falta === null ? 'ingresa lo que dice tu recibo' : 'por pagar de este recibo'}</small></p>
+      <p class="deuda-monto">${r.falta === null && !e.completo ? 'Falta el monto' : money(e.saldo)} <small>${r.falta === null && !e.completo ? 'ingresa lo que dice tu recibo' : 'debes en total'}</small></p>
+      ${r.falta ? `<p>Próximo pago: <b>${money(r.falta)}</b>, de este recibo</p>` : ''}
       ${r.monto ? barra(r.pagado / r.monto * 100, '#16a34a') : ''}
       <p class="muted">${r.monto === null ? '' : `Recibo de ${money(r.monto)}, llevas pagado ${money(r.pagado)}. `}${r.cierra > todayISO() ? 'Cierra' : 'Cerró'} el ${fechaCorta(r.cierra)}; el siguiente cierra el ${fechaCorta(r.hasta)}.${d.linea ? ` Línea de ${money(d.linea)}.` : ''}${d.comprasAnotadas ? ' El pago no suma como gasto porque ya anotas las compras.' : ''}</p>
+      ${e.completo || r.falta === null || r.cierra > todayISO() ? '' : `<p class="muted">Este total no incluye lo que compraste después del ${fechaCorta(r.cierra)}. Para sumarlo, pon en Actualizar montos la línea utilizada que ves en la app de tu tarjeta.</p>`}
       ${e.nuevoCiclo ? `<p class="warn">Ya cerró otro ciclo. Ingresa el recibo que vence el ${fechaCorta(e.proximo)}${r.falta ? ', que incluye lo que no pagaste del anterior' : ''}.</p>` : ''}`;
   }
 
@@ -155,7 +218,8 @@ if (typeof document !== 'undefined') {
       return `<form class="form-grid deuda-panel" data-form="recibo" data-id="${esc(d.id)}">
         <label>${nuevo ? 'Monto del nuevo recibo' : 'Monto del recibo'} (S/) <input type="number" id="deMonto" step="0.01" min="0" required value="${nuevo ? '' : e.recibo.monto ?? ''}"></label>
         <label>Último día de pago <input type="date" id="deFecha" required value="${nuevo ? e.proximo : e.recibo.vence}"></label>
-        <div class="form-actions"><button type="submit" class="primary">Guardar recibo</button><button type="button" data-de="cerrar">Cancelar</button></div></form>`;
+        <label>Línea utilizada hoy (S/) <input type="number" id="deUsada" step="0.01" min="0" placeholder="Opcional"></label>
+        <div class="form-actions"><button type="submit" class="primary">Guardar</button><button type="button" data-de="cerrar">Cancelar</button></div></form>`;
     }
     const cand = candidatos(d, state.tx, todayISO()).slice(0, 5);
     return `<div class="deuda-panel">
@@ -180,7 +244,7 @@ if (typeof document !== 'undefined') {
       ${fijo ? `<p class="warn">"${esc(fijo.nombre)}" también está en Gastos fijos. <button type="button" data-de="quitarFijo" data-id="${esc(fijo.id)}">Quitarlo de ahí</button></p>` : ''}
       <div class="btn-row">
         ${porPagar ? `<button type="button" class="${e.nuevoCiclo || e.pend === null ? '' : 'primary'}" data-de="pago" ${id}>Registrar pago</button>` : ''}
-        ${d.tipo === 'tarjeta' ? `<button type="button" class="${e.nuevoCiclo || e.pend === null ? 'primary' : ''}" data-de="recibo" ${id}>${e.nuevoCiclo ? 'Ingresar nuevo recibo' : e.pend === null ? 'Ingresar monto' : 'Corregir recibo'}</button>` : ''}
+        ${d.tipo === 'tarjeta' ? `<button type="button" class="${e.nuevoCiclo || e.pend === null ? 'primary' : ''}" data-de="recibo" ${id}>${e.nuevoCiclo ? 'Ingresar nuevo recibo' : e.pend === null ? 'Ingresar monto' : 'Actualizar montos'}</button>` : ''}
         <button type="button" data-de="editar" ${id}>Editar</button><button type="button" data-de="borrar" ${id}>Eliminar</button>
       </div>
       ${panel(d, e)}
@@ -197,22 +261,30 @@ if (typeof document !== 'undefined') {
     filas.sort((a, b) => orden(a).localeCompare(orden(b)));
     /* Una lectura del correo puede redibujar mientras se escribe un pago: no borrar lo escrito. */
     if (!(abierto && lista.querySelector('form')?.contains(document.activeElement))) lista.innerHTML = filas.map(x => tarjetaDe(x.d, hoy)).join('');
-    $('deVacio').hidden = filas.length > 0;
+    const avisos = creditosSinRegistrar(state, hoy);
+    $('deAvisos').innerHTML = avisos.map(a => `<div class="card"><h3>📩 Tienes un crédito del ${esc(a.banco)} sin registrar</h3>
+      <p>El banco te escribió sobre él el ${esc(fechaCorta(a.fecha))}. El correo no dice el monto, porque está en un PDF con clave. Completa los datos una vez y la app lleva la cuenta.</p>
+      <div class="btn-row"><button type="button" class="primary" data-de="completar" data-id="${esc(a.banco)}">Completar datos</button><button type="button" data-de="descartar" data-id="${esc(a.banco)}">Ya no lo debo</button></div></div>`).join('');
+    $('deVacio').hidden = filas.length + avisos.length > 0;
 
     const vivas = filas.filter(x => !x.e.fin);
     $('deTotal').hidden = !vivas.length;
     const sinMonto = vivas.some(x => x.e.pend === null);
-    $('deTotal').innerHTML = `Debes en total <strong>${money(vivas.reduce((a, x) => a + x.e.saldo, 0))}</strong>${sinMonto ? ' <span class="muted">(falta el monto de un recibo)</span>' : ''}`;
+    $('deTotal').innerHTML = $('deTotalResumen').innerHTML = `Debes en total <strong>${money(vivas.reduce((a, x) => a + x.e.saldo, 0))}</strong>`
+      + (sinMonto ? ' <span class="muted">(falta el monto de un recibo)</span>' : '') + (avisos.length ? ' <span class="muted">(falta un crédito por completar en Deudas)</span>' : '');
 
-    const prox = vivas.filter(x => x.e.dias !== null);
-    $('deResumen').hidden = !prox.length;
-    $('deProximas').innerHTML = prox.map(({ d, e }) => `<div class="top-item">
+    $('deResumen').hidden = !vivas.length;
+    $('deProximas').innerHTML = vivas.map(({ d, e }) => `<div class="top-item">
       <span class="top-ico" style="background:#47556922">${d.tipo === 'prestamo' ? '🏦' : '💳'}</span>
-      <div class="top-main"><b>${esc(d.nombre)}</b>${etiqueta(e)}</div>
-      <span class="top-amt">${e.pend === null ? 'Falta el monto' : money(e.pend)}</span></div>`).join('');
+      <div class="top-main"><b>${esc(d.nombre)}</b>${etiqueta(e, true)}${e.pend ? `<small class="prox-pago">Próximo pago: ${money(e.pend)}</small>` : ''}</div>
+      <span class="top-amt">${e.pend === null && !e.completo ? 'Falta el monto' : money(e.saldo)}</span></div>`).join('');
   };
 
   /* ---- Alta y edición ---- */
+  function aviso() {
+    const texto = $('dePrimera').disabled ? '' : avisoDePago($('dePrimera').value, parseInt($('deCuotas').value, 10), parseInt($('dePrevias').value, 10));
+    $('deAviso').textContent = texto; $('deAviso').hidden = !texto;
+  }
   function campos() {
     const p = $('deTipo').value === 'prestamo', ed = deuda($('deId').value);
     const conPagos = !!ed && pagosDe(ed, state.tx).length > 0;
@@ -225,6 +297,7 @@ if (typeof document !== 'undefined') {
     $('deTitulo').textContent = ed ? `Editar "${ed.nombre}"` : 'Agregar deuda';
     $('deGuardar').textContent = ed ? 'Guardar cambios' : 'Agregar';
     $('deCancelar').hidden = !ed;
+    aviso();
   }
   function limpiar() { $('deForm').reset(); $('deId').value = ''; campos(); }
   function editar(d) {
@@ -234,6 +307,7 @@ if (typeof document !== 'undefined') {
     else { $('deLinea').value = d.linea || ''; $('deCierre').value = d.cierre; $('deCompras').checked = !!d.comprasAnotadas; }
     campos(); $('deForm').scrollIntoView({ behavior: 'smooth' });
   }
+  ['dePrimera', 'deCuotas', 'dePrevias'].forEach(id => { $(id).oninput = aviso; });
   $('deTipo').onchange = campos;
   $('deCancelar').onclick = limpiar;
   $('deForm').onsubmit = ev => {
@@ -269,7 +343,9 @@ if (typeof document !== 'undefined') {
       const anterior = e.nuevoCiclo ? e.recibo.vence : d.recibos.at(-2)?.vence;
       if (anterior && fecha <= anterior) return toast('La fecha debe ser posterior a la del recibo anterior');
       if (e.nuevoCiclo) d.recibos.push({ vence: fecha, monto }); else Object.assign(d.recibos.at(-1), { vence: fecha, monto });
-      return listo('Recibo guardado');
+      const usada = num('deUsada');
+      if (usada >= 0) d.usada = { monto: usada, fecha: todayISO(), vistos: pagosDe(d, state.tx).map(t => t.id) };
+      return listo('Montos guardados');
     }
     if (!monto) return;
     if (d.tipo === 'tarjeta' && (fecha <= e.recibo.cierra || fecha > e.recibo.hasta)) return toast('Esa fecha no corresponde a este recibo');
@@ -290,6 +366,7 @@ if (typeof document !== 'undefined') {
       if (!confirm(`¿Eliminar "${d.nombre}"? Los pagos ya registrados siguen en tus movimientos.`)) return;
       pagosDe(d, state.tx).forEach(t => { delete t.deudaId; delete t.deudaCuota; delete t.deudaFin; });
       state.deudas = state.deudas.filter(x => x !== d);
+      (d.recibos || []).forEach(r => { if (r.correoId) state.correo.ignorados.push(r.correoId); }); // que el mismo correo no la vuelva a crear
       if ($('deId').value === id) limpiar();
       listo('Deuda eliminada');
     } else if (de === 'usar') {
@@ -303,7 +380,11 @@ if (typeof document !== 'undefined') {
       if (t.deudaCreada && !t.correoId) { state.tx = state.tx.filter(x => x !== t); return listo('Pago eliminado'); }
       if (dd?.comercios) dd.comercios = dd.comercios.filter(c => c !== t.comercio);
       desenlazar(t); listo('Pago separado de la deuda; sigue en tus movimientos');
-    } else if (de === 'quitarFijo') deleteFijo(id);
+    } else if (de === 'completar') {
+      limpiar(); $('deTipo').value = 'prestamo'; $('deNombre').value = 'Crédito ' + id; campos();
+      $('deForm').scrollIntoView({ behavior: 'smooth' }); $('deCuota').focus({ preventScroll: true });
+    } else if (de === 'descartar') { state.correo.creditos[id].no = true; listo('Aviso quitado'); }
+    else if (de === 'quitarFijo') deleteFijo(id);
   });
 
   /* Ejemplos inventados para ?demo=1. */
@@ -312,7 +393,7 @@ if (typeof document !== 'undefined') {
     const p = { id: uid(), tipo: 'prestamo', nombre: 'Préstamo laptop', cuota: 250, ultima: 0, total: 12, previas: 3, primera: masMeses(mes, -4, 25) };
     const enDias = n => new Date(Date.parse(todayISO()) + n * 86400000).toISOString().slice(0, 10);
     const venceT = enDias(9);
-    const t = { id: uid(), tipo: 'tarjeta', nombre: 'Tarjeta de ejemplo', linea: 2000, cierre: +enDias(-14).slice(8), dia: +venceT.slice(8), comprasAnotadas: false, recibos: [{ vence: venceT, monto: 420 }] };
+    const t = { id: uid(), tipo: 'tarjeta', nombre: 'Tarjeta de ejemplo', linea: 2000, cierre: +enDias(-14).slice(8), dia: +venceT.slice(8), comprasAnotadas: false, recibos: [{ vence: venceT, monto: 420 }], usada: { monto: 515.5, fecha: todayISO(), vistos: [] } };
     state.deudas.push(p, t);
     cuotasDe(p, []).filter(c => c.vence < mes).forEach(c => state.tx.push({ id: uid(), tipo: 'gasto', fecha: c.vence, monto: 250, categoria: 'Deudas', desc: `Préstamo laptop, cuota ${c.n} de 12`, medio: 'Transferencia', deudaId: p.id, deudaCuota: c.n, deudaCreada: true }));
   }

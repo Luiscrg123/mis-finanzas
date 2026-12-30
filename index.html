@@ -64,7 +64,8 @@
       </div>
 
       <div class="card" id="deResumen" hidden>
-        <h3>⏰ Deudas por pagar</h3>
+        <h3>💳 Tus deudas</h3>
+        <p id="deTotalResumen" class="deuda-total"></p>
         <div id="deProximas"></div>
       </div>
 
@@ -227,6 +228,7 @@
     <!-- DEUDAS -->
     <section id="tab-deudas" class="tab">
       <p id="deTotal" class="deuda-total" hidden></p>
+      <div id="deAvisos"></div>
       <div id="deLista" class="grid2"></div>
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
@@ -241,6 +243,7 @@
           <label data-de-tipo="prestamo">Número de cuotas <input type="number" id="deCuotas" min="1" max="600" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Cuotas ya pagadas <input type="number" id="dePrevias" min="0" max="599" value="0" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Próximo vencimiento <input type="date" id="dePrimera" required></label>
+          <p id="deAviso" class="aviso" role="status" hidden></p>
           <label data-de-tipo="prestamo">Última cuota (S/) <input type="number" id="deUltima" step="0.01" min="0.01" placeholder="Si es distinta"></label>
           <label data-de-tipo="tarjeta">Línea de crédito (S/) <input type="number" id="deLinea" step="0.01" min="0"></label>
           <label data-de-tipo="tarjeta">Día de cierre <input type="number" id="deCierre" min="1" max="31" required></label>
@@ -283,7 +286,7 @@
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
         <h2>Movimientos desde tu correo</h2>
-        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, y pagos con QR y Plin del BBVA.</p>
+        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
         <div class="form-grid">
           <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
           <label>Leer desde <input type="date" id="coDesde"></label>
@@ -315,7 +318,7 @@
           </div>
         </div>
         <div id="coActualizar" hidden>
-          <p><strong>Actualiza el script para traer también los yapeos que recibes y los avisos de tus suscripciones.</strong> Es una sola vez y la dirección no cambia:</p>
+          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones y los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
           <ol>
             <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
             <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>

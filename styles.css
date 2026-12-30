@@ -131,6 +131,7 @@ td.desc { white-space: normal; }
 #toast.show { opacity: 1; }
 
 /* Deudas */
+.aviso { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border-left: 4px solid var(--pri); border-radius: 10px; background: #eff6ff; color: #1e3a8a; font-size: 14px; }
 .deuda-panel .form-actions { grid-column: 1 / -1; }
 .deuda h3 { margin: 0; }
 .deuda.terminada { opacity: .7; }
@@ -150,3 +151,4 @@ td.desc { white-space: normal; }
 .sus-item { border: 1px solid var(--line); border-radius: 12px; padding: 14px; } .sus-item h3, .sus-item p { margin: 0; } #suLista, #suViejasLista { margin: 12px 0 0; }
 @media (max-width: 400px) { #suLista, #suViejasLista { grid-template-columns: 1fr; } }
 #suViejas { margin-top: 14px; }
+.prox-pago { display: block; margin-top: 4px; }

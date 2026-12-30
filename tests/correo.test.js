@@ -31,6 +31,15 @@ test('BBVA Plin y QR, BCP devolución y aviso desconocido', () => {
   assert.deepStrictEqual([d.tipo, d.comercio, d.fecha], ['devolucion', 'EBN*MUSICA', '2026-03-01']); // sin fecha: usa la del correo, en Lima
   assert.strictEqual(leer('<p>Activaste tu Token</p>'), null);
 });
+test('deudas del correo: recibo de Sip y aviso de crédito del BCP', () => {
+  const de = (html, quien) => { const r = gs.interpretarDeuda(gs.aTexto(html), quien, Date.parse('2026-03-02T01:30:00Z')); return r && { ...r }; };
+  const sip = 'no-reply@servicioalcliente.sip.pe', bcpC = 'estadodecuenta@notificacionesbcp.com.pe';
+  const recibo = 'Aquí verás los movimientos realizados <br> con tu Tarjeta de Crédito del: <b> 16/01/2026 al 15/02/2026 </b><span>Pago del mes<br> <b>S/ 1,203.50</b></span><span>Pago mínimo<br><b>S/ 40.00</b></span><span>Último día de pago<br><b>08/03/2026</b></span>';
+  assert.deepStrictEqual(de(recibo, sip), { tipo: 'recibo', emisor: 'Sip', monto: 1203.5, hasta: '2026-02-15', vence: '2026-03-08' });
+  assert.strictEqual(de('<p>Tu Tarjeta de Crédito tiene una promoción</p>', sip), null);
+  assert.deepStrictEqual(de('te hacemos llegar la información de tu <b>CREDITO</b>.', bcpC), { tipo: 'credito', emisor: 'BCP', fecha: '2026-03-01' });
+  assert.strictEqual(de('la información de tu CUENTA', bcpC), null);
+});
 test('nombres y transferencias propias', () => {
   assert.strictEqual(nombreComercio('IZI*TIENDA X*001'), 'Tienda X');
   assert.strictEqual(nombreComercio('FACEBK* AB12'), 'Facebook Ads');

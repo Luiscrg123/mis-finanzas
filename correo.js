@@ -10,7 +10,7 @@ const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
   [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT/, 'Suscripciones'],
   [/BOTICA|FARMA|CLINICA|HOSPITAL/, 'Salud'],
-  [/GRIFO|ESTACION|APPARKA|UBER|CABIFY|INDRIVE|PRIMAX|REPSOL|PETROPERU/, 'Transporte'],
+  [/^E ?S |GRIFO|ESTACION|APPARKA|UBER|CABIFY|INDRIVE|PRIMAX|REPSOL|PETROPERU/, 'Transporte'],
   [/CINE|STEAM|PLAYSTATION/, 'Entretenimiento'],
   [/FINANCIERA|CREDITO|PRESTAMO/, 'Deudas'],
   [/MARKET|MAXIAHORRO|TOTTUS|PLAZA ?VEA|METRO|TAMBO|KFC|CAFE|RESTAUR|POLLER|PIZZA|BEMBOS|PANADER|CHIFA/, 'Alimentación'],
@@ -72,7 +72,7 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
 
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
 function resumenCorreo(tx) {
-  const mios = tx.filter(t => t.correoId), por = {};
+  const mios = tx.filter(t => t.correoId && !t.correoId.startsWith('sip-')), por = {};
   mios.forEach(t => { const k = t.cuenta || 'Sin cuenta'; por[k] = (por[k] || 0) + 1; });
   const fechas = mios.map(t => t.fecha).sort();
   return { total: mios.length, desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '', cuentas: Object.entries(por).sort((a, b) => b[1] - a[1]) };

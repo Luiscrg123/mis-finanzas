@@ -2,9 +2,10 @@
  * Solo lee avisos del BCP y del BBVA, y solo devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos) a quien envíe la clave.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
+const VERSION = 2; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
-const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución)) OR ' +
+const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución OR recepción)) OR ' +
   '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)))';
 
 function doGet() { return ContentService.createTextOutput('Mis Finanzas: conector activo.'); }
@@ -38,7 +39,7 @@ function leer(p) {
     const op = interpretar(aTexto(cuerpo(msg.payload)), Number(msg.internalDate));
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
-  return { ok: true, items: items, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+  return { ok: true, version: VERSION, items: items, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
 }
 
 function cuerpo(parte) {
@@ -95,6 +96,8 @@ function interpretar(texto, ms) {
     const billetera = /^(PLIN-|YAPE\b)/i.test(nombre);
     return op(m, 'gasto', billetera ? 'Yape/Plin' : /créd/i.test(m[3]) ? 'Crédito' : 'Débito', nombre);
   }
+  m = new RegExp('Recibiste un yapeo de ' + IMPORTE + ' de (.+?) ?\\.? Por tu seguridad', 'i').exec(texto);
+  if (m) return op(m, 'ingreso', 'Yape/Plin', m[3]);
   m = new RegExp('Se ha devuelto el monto de ' + IMPORTE, 'i').exec(texto);
   if (m) {
     const c = /Nombre del Comercio (.+?) Número de operación/i.exec(texto);

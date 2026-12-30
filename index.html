@@ -20,6 +20,7 @@
   <nav class="tabs">
     <button data-tab="resumen" class="active">Resumen</button>
     <button data-tab="movimientos">Movimientos</button>
+    <button data-tab="ingresos">Ingresos</button>
     <button data-tab="fijos">Gastos fijos</button>
     <button data-tab="deudas">Deudas</button>
     <button data-tab="respaldo">Respaldo</button>
@@ -152,6 +153,45 @@
       </div>
     </section>
 
+    <!-- INGRESOS -->
+    <section id="tab-ingresos" class="tab">
+      <p id="inTotal" class="deuda-total"></p>
+      <div class="card">
+        <h2>Ingresos fijos del mes</h2>
+        <div class="table-wrap" id="inTabla">
+          <table>
+            <thead><tr><th>Fecha</th><th>Nombre</th><th class="num">Monto</th><th>Estado</th></tr></thead>
+            <tbody id="inBody"></tbody>
+          </table>
+        </div>
+        <div id="inVacio" class="empty"><div class="empty-art">💰</div><p>No esperas ingresos fijos este mes.<br><span class="muted">Agrega abajo lo que te pagan cada semana o cada mes.</span></p></div>
+        <ul id="inLista" class="legend"></ul>
+      </div>
+      <div class="card">
+        <h2>Quiénes te pagan</h2>
+        <p class="muted">De tu correo solo entran como ingreso los yapeos de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
+        <div class="form-grid">
+          <label class="wide">Nombres, separados por comas <input type="text" id="inPagadores" maxlength="200" placeholder="Ej. Eva Rojas, Juan Paz"></label>
+          <label>Contar desde <input type="date" id="inDesdeCorreo"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Agregar ingreso fijo</h2>
+        <p class="muted">Si a veces te pagan un extra, lo sumas al marcarlo como recibido.</p>
+        <form id="inForm" class="form-grid">
+          <label class="wide">Quién te paga <input type="text" id="inNombre" maxlength="60" required placeholder="Usa su nombre para reconocer sus yapeos"></label>
+          <label>Monto (S/) <input type="number" id="inMonto" step="0.01" min="0.01" required></label>
+          <label>Cada cuánto <select id="inCada"><option value="semana">Cada semana</option><option value="mes">Cada mes</option></select></label>
+          <label id="inDiaSemana">Día <select id="inSemana"><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5" selected>Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
+          <label id="inDiaMes">Día del mes <input type="number" id="inDia" min="1" max="31" value="1" required></label>
+          <label>Desde <input type="date" id="inDesde" required></label>
+          <label>Medio <select id="inMedio"><option>Yape/Plin</option><option>Transferencia</option><option>Efectivo</option></select></label>
+          <label>Categoría <select id="inCategoria"></select></label>
+          <div class="form-actions"><button type="submit" class="primary">Guardar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- FIJOS -->
     <section id="tab-fijos" class="tab">
       <div class="card">
@@ -213,8 +253,8 @@
     <!-- RESPALDO -->
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
-        <h2>Gastos desde tu correo</h2>
-        <p class="muted">Agrega solos los consumos con tarjeta BCP, los pagos con QR y los Plin del BBVA que te avisan por Gmail.</p>
+        <h2>Movimientos desde tu correo</h2>
+        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, y pagos con QR y Plin del BBVA.</p>
         <div class="form-grid">
           <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
           <label>Leer desde <input type="date" id="coDesde"></label>
@@ -244,6 +284,15 @@
             <button type="button" id="coCambiar">Cambiar dirección</button>
             <button type="button" id="coQuitar">Desconectar</button>
           </div>
+        </div>
+        <div id="coActualizar" hidden>
+          <p><strong>Actualiza el script para traer también los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <ol>
+            <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
+            <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>
+            <li>Elige <strong>Implementar → Administrar implementaciones</strong>, toca el lápiz, en Versión elige <strong>Nueva versión</strong> y toca Implementar.</li>
+            <li>Vuelve aquí y toca <strong>Sincronizar ahora</strong>.</li>
+          </ol>
         </div>
         <p id="coNota" class="warn" role="status"></p>
       </div>
@@ -275,5 +324,6 @@
   <script src="app.js?v=10"></script>
   <script src="correo.js?v=10"></script>
   <script src="deudas.js?v=10"></script>
+  <script src="ingresos.js?v=10"></script>
 </body>
 </html>

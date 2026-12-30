@@ -6,7 +6,7 @@ Web estática para llevar el control de ingresos, gastos por categoría y gastos
 
 Este repositorio solo contiene **código**. Ningún dato financiero vive aquí.
 
-- Los movimientos se guardan en el `localStorage` del navegador donde usas la app. No hay servidor, ni base de datos, ni analítica.
+- Los movimientos se guardan en el `localStorage` del navegador donde usas la app. No hay servidor propio, ni base de datos, ni analítica.
 - El respaldo se exporta como archivo cifrado (AES-GCM 256, clave derivada con PBKDF2-SHA256, 250 000 iteraciones). Sin la contraseña no se puede leer.
 - La página lleva `noindex` para que los buscadores no la listen.
 
@@ -19,6 +19,17 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Gráfico de gastos por categoría y tendencia de los últimos 6 meses.
 - Gastos fijos recurrentes con día de pago y botón "Marcar pagado".
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
+
+## Gastos desde el correo (opcional)
+
+`correo/Codigo.gs` se instala en tu cuenta de Google Apps Script y lee, con permiso de solo lectura, los avisos del BCP y del BBVA en tu Gmail. La app le pide los movimientos con una clave aleatoria de 256 bits que se genera y guarda en tu navegador. El script devuelve solo fecha, monto, comercio, medio de pago y cuenta (banco y 4 últimos dígitos). Los pasos están en la pestaña Respaldo.
+
+- No subas al repo el código con la clave puesta.
+- Lo que te envías entre tus propias cuentas no se cuenta como gasto.
+- Si corriges la categoría de un comercio, la app la recuerda.
+- Un banco nuevo o un aviso con otro formato requiere agregarlo en `interpretar()`.
+
+Pruebas: `node --test tests/*.test.js`
 
 ## Publicar en GitHub Pages
 

@@ -91,11 +91,14 @@ function aplicarAvisos(s, items, nuevoId) {
       r.nuevos++; continue;
     }
     /* Si ya estaba anotado a mano (o como gasto fijo pagado), se enlaza en vez de duplicarlo. */
-    const previo = s.tx.find(t => !t.correoId && t.tipo === 'gasto' && t.monto === monto
+    const categoria = categoriaDe(x.comercio, c.reglas, s.cats.gasto);
+    /* Un pago registrado a mano en Deudas puede llevar unos días de diferencia con el aviso. */
+    const deuda = categoria === 'Deudas' && s.tx.find(t => t.deudaId && !t.correoId && t.monto === monto && Math.abs(dias(t.fecha, x.fecha)) <= 10);
+    const previo = deuda || s.tx.find(t => !t.correoId && ['gasto', 'pago'].includes(t.tipo) && t.monto === monto
       && (t.fijoId ? t.fecha.slice(0, 7) === x.fecha.slice(0, 7) : Math.abs(dias(t.fecha, x.fecha)) <= 1));
     if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
     s.tx.push({
-      id: nuevoId(), tipo: 'gasto', fecha: x.fecha, monto, categoria: categoriaDe(x.comercio, c.reglas, s.cats.gasto),
+      id: nuevoId(), tipo: 'gasto', fecha: x.fecha, monto, categoria,
       desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: nombre, auto: true,
     });
     r.nuevos++;

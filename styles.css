@@ -16,7 +16,7 @@ h3 { font-size: 15px; margin: 0 0 12px; font-weight: 650; }
 .month-nav { display: flex; gap: 6px; align-items: center; }
 .month-nav button { width: 36px; }
 .tabs { display: flex; gap: 4px; max-width: 1150px; margin: 0 auto; padding: 0 20px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tabs button { border: 0; background: none; padding: 10px 14px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
+.tabs button { white-space: nowrap; border: 0; background: none; padding: 10px 14px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
 .tabs button.active { color: var(--text); border-bottom-color: var(--pri); font-weight: 600; }
 main { max-width: 1150px; margin: 0 auto; padding: 20px; }
 .tab { display: none; } .tab.active { display: block; }
@@ -129,3 +129,20 @@ td.desc { white-space: normal; }
 
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; padding: 10px 16px; border-radius: 10px; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.show { opacity: 1; }
+
+/* Deudas */
+.deuda-panel .form-actions { grid-column: 1 / -1; }
+.deuda h3 { margin: 0; }
+.deuda.terminada { opacity: .7; }
+.deuda-monto { font-size: 26px; font-weight: 700; margin: 6px 0 8px; font-variant-numeric: tabular-nums; }
+.deuda-monto small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.deuda-total { margin: 0 0 12px; font-size: 17px; }
+.deuda-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.deuda details { margin-top: 12px; }
+.deuda summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.avance { height: 10px; border-radius: 999px; background: #f1f5f9; overflow: hidden; }
+.avance > div { height: 100%; border-radius: 999px; }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+.badge.ok { background: #dcfce7; color: #166534; } .badge.ojo { background: #fef3c7; color: #92400e; } .badge.mal { background: #fee2e2; color: #991b1b; }
+.form-grid label.check { flex-direction: row; align-items: center; gap: 8px; }
+@media (max-width: 400px) { #deLista { grid-template-columns: 1fr; } }

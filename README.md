@@ -18,6 +18,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Gastos fijos vs. variables y fijos pendientes de pago.
 - Gráfico de gastos por categoría y tendencia de los últimos 6 meses.
 - Gastos fijos recurrentes con día de pago y botón "Marcar pagado".
+- Deudas: préstamos en cuotas y tarjetas de crédito, con lo que falta pagar y cuándo vence.
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
 
 ## Gastos desde el correo (opcional)
@@ -31,11 +32,18 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 
 Pruebas: `node --test tests/*.test.js`
 
+## Deudas
+
+- **Préstamo en cuotas:** cuota, número de cuotas, cuántas van pagadas y próximo vencimiento.
+- **Tarjeta de crédito:** línea, día de cierre, último día de pago y monto del recibo. Al cerrar un ciclo, la app pide el recibo nuevo.
+- Cada pago es un solo movimiento. Si llega un aviso del correo que coincide, se une a la deuda en vez de duplicarse.
+- Si anotas las compras de una tarjeta una por una, marca esa opción: el pago del recibo deja de sumar como gasto.
+
 ## Publicar en GitHub Pages
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `app.js` o `correo.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `app.js`, `correo.js` o `deudas.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

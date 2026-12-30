@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
   <header class="top">
@@ -21,6 +21,7 @@
     <button data-tab="resumen" class="active">Resumen</button>
     <button data-tab="movimientos">Movimientos</button>
     <button data-tab="fijos">Gastos fijos</button>
+    <button data-tab="deudas">Deudas</button>
     <button data-tab="respaldo">Respaldo</button>
   </nav>
 
@@ -58,6 +59,11 @@
         <div class="kpi"><div class="kpi-ico" style="background:#fee2e2">🛒</div><div><span>Gastos</span><strong id="kpiGastos" class="neg">S/ 0.00</strong><div class="spark" id="sparkOut"></div></div></div>
         <div class="kpi"><div class="kpi-ico" style="background:#dbeafe">⚖️</div><div><span>Balance</span><strong id="kpiBalance">S/ 0.00</strong><div class="spark" id="sparkBal"></div></div></div>
         <div class="kpi"><div class="kpi-ico" style="background:#fef3c7">🐷</div><div><span>Tasa de ahorro</span><strong id="kpiAhorro">0%</strong><div class="kpi-note" id="kpiAhorroNote"></div></div></div>
+      </div>
+
+      <div class="card" id="deResumen" hidden>
+        <h3>⏰ Deudas por pagar</h3>
+        <div id="deProximas"></div>
       </div>
 
       <div class="grid3">
@@ -172,6 +178,37 @@
       </div>
     </section>
 
+    <!-- DEUDAS -->
+    <section id="tab-deudas" class="tab">
+      <p id="deTotal" class="deuda-total" hidden></p>
+      <div id="deLista" class="grid2"></div>
+      <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
+      <div class="card">
+        <h2 id="deTitulo">Agregar deuda</h2>
+        <form id="deForm" class="form-grid">
+          <input type="hidden" id="deId">
+          <label>Tipo
+            <select id="deTipo"><option value="prestamo">Préstamo en cuotas</option><option value="tarjeta">Tarjeta de crédito</option></select>
+          </label>
+          <label class="wide">Nombre <input type="text" id="deNombre" maxlength="60" required></label>
+          <label data-de-tipo="prestamo">Cuota mensual (S/) <input type="number" id="deCuota" step="0.01" min="0.01" required></label>
+          <label data-de-tipo="prestamo">Número de cuotas <input type="number" id="deCuotas" min="1" max="600" required></label>
+          <label data-de-tipo="prestamo" data-alta="sinPagos">Cuotas ya pagadas <input type="number" id="dePrevias" min="0" max="599" value="0" required></label>
+          <label data-de-tipo="prestamo" data-alta="sinPagos">Próximo vencimiento <input type="date" id="dePrimera" required></label>
+          <label data-de-tipo="prestamo">Última cuota (S/) <input type="number" id="deUltima" step="0.01" min="0.01" placeholder="Si es distinta"></label>
+          <label data-de-tipo="tarjeta">Línea de crédito (S/) <input type="number" id="deLinea" step="0.01" min="0"></label>
+          <label data-de-tipo="tarjeta">Día de cierre <input type="number" id="deCierre" min="1" max="31" required></label>
+          <label data-de-tipo="tarjeta" data-alta="siempre">Último día de pago <input type="date" id="deVence" required></label>
+          <label data-de-tipo="tarjeta" data-alta="siempre">Monto del recibo (S/) <input type="number" id="deRecibo" step="0.01" min="0" placeholder="Puedes ponerlo después"></label>
+          <label data-de-tipo="tarjeta" class="check wide"><input type="checkbox" id="deCompras"> Ya anoto las compras de esta tarjeta una por una (así el pago del recibo no suma otra vez)</label>
+          <div class="form-actions">
+            <button type="submit" class="primary" id="deGuardar">Agregar</button>
+            <button type="button" id="deCancelar" hidden>Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
     <!-- RESPALDO -->
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
@@ -231,7 +268,8 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=5"></script>
-  <script src="correo.js?v=5"></script>
+  <script src="app.js?v=7"></script>
+  <script src="correo.js?v=7"></script>
+  <script src="deudas.js?v=7"></script>
 </body>
 </html>

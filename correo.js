@@ -4,7 +4,7 @@
 
 const CORREO_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const DIA = 86400000;
-const SCRIPT_ACTUAL = 5; // igual a VERSION en correo/Codigo.gs
+const SCRIPT_ACTUAL = 7; // igual a VERSION en correo/Codigo.gs
 
 const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
@@ -44,15 +44,17 @@ function envioPropio(remitente, nombre) {
 }
 
 /* Solo cuenta como ingreso lo que envía alguien de la lista. "Eva Rojas" reconoce "Rojas Paz Eva" y "Eva M Rojas P", pero no "Eva Paz Luna". */
+const DE_QUIEN = /^(Yape|Plin) de /;
 const TITULOS = new Set(['ING', 'INGENIERA', 'INGENIERO', 'ARQ', 'SR', 'SRA', 'DR', 'DRA', 'DE', 'DEL', 'LA']);
 const trozos = s => sinTildes(s).split(/[^A-Z0-9]+/).filter(Boolean);
 function esPagador(nombre, remitente) {
-  const n = trozos(nombre).filter(p => !TITULOS.has(p)), r = trozos(remitente);
-  return n.some(p => r.includes(p)) && n.every(p => r.some(x => x === p || (x.length === 1 && p.startsWith(x))));
+  const n = trozos(nombre).filter(p => !TITULOS.has(p)), r = trozos(String(remitente).replace(DE_QUIEN, ''));
+  if (n.some(p => r.includes(p)) && n.every(p => r.some(x => x === p || (x.length === 1 && p.startsWith(x))))) return true;
+  /* El BBVA abrevia: "EVA ROJAS" o "EVA LUCIA ROJAS PA" son "Eva Lucía Rojas Paz". */
+  return r.filter(x => n.includes(x)).length >= 2 && r.every(x => n.some(p => p.startsWith(x)));
 }
 const pagadoresDe = s => [...(s.correo.pagadores || []), ...(s.ingresos || []).map(f => f.nombre)];
 
-const DE_YAPE = 'Yape de ';
 function categoriaIngreso(desc, reglas, cats) {
   const c = Object.hasOwn(reglas, desc) && reglas[desc];
   return cats.includes(c) ? c : cats.includes('Otros ingresos') ? 'Otros ingresos' : cats[0];
@@ -69,6 +71,22 @@ function categoriaDe(comercio, reglas, cats) {
 const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) && x.monto > 0 && Number.isFinite(x.monto)
   && typeof x.comercio === 'string' && ['gasto', 'devolucion', 'ingreso'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
+
+/* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
+const LECTOR = 1;
+function interpretarNotificacion(n) {
+  const num = s => Number(s.replace(/,/g, '')), base = { id: n.id, fecha: n.fecha };
+  let m = /(?:^|Plin\s*!?[^\p{L}\d]*)(\p{L}[\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(n.texto);
+  if (m) return { ...base, tipo: 'ingreso', medio: 'Yape/Plin', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA', moneda: m[2] === 'S/' ? 'PEN' : 'USD', monto: num(m[3]) };
+  m = /compra fue realizada con éxito en (.+?) por (\d[\d,]*(?:\.\d{1,2})?) (PEN|USD) con tarjeta de (débito|crédito) ?\*?(\d{4})/i.exec(n.texto);
+  if (m) return { ...base, tipo: 'gasto', medio: /créd/i.test(m[4]) ? 'Crédito' : 'Débito', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA ' + m[5], moneda: m[3].toUpperCase(), monto: num(m[2]) };
+  return null;
+}
+/* Sin contar los correos sin aviso, que salen al ejecutar el atajo a mano. */
+function leerNotificaciones(notis) {
+  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), items = con.map(interpretarNotificacion).filter(Boolean);
+  return { items, sinLeer: con.length - items.length };
+}
 
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
 function resumenCorreo(tx) {
@@ -114,7 +132,7 @@ function aplicarAvisos(s, items, nuevoId) {
       const previo = s.tx.find(t => !t.correoId && t.tipo === 'ingreso' && t.monto === monto
         && Math.abs(dias(t.fecha, x.fecha)) <= (t.ingresoId ? 3 : 1)); // un cobro fijo se marca con la fecha en que tocaba
       if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
-      const desc = DE_YAPE + nombre;
+      const desc = (/^BBVA/.test(x.cuenta) ? 'Plin de ' : 'Yape de ') + nombre;
       s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: categoriaIngreso(desc, c.reglas, s.cats.ingreso), desc,
         medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: desc, auto: true });
       r.nuevos++; continue;
@@ -146,7 +164,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, nombreComercio, esPropio, envioPropio, esPagador, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, nombreComercio, esPropio, envioPropio, esPagador, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -162,7 +180,7 @@ if (typeof document !== 'undefined') {
 
   /* Al corregir una categoría, se recuerda para ese comercio o para quien envió el yapeo. */
   window.correoAlEditar = (t, antes) => {
-    if (!t.comercio || t.tipo !== (t.comercio.startsWith(DE_YAPE) ? 'ingreso' : 'gasto') || t.categoria === antes) return;
+    if (!t.comercio || t.tipo !== (DE_QUIEN.test(t.comercio) ? 'ingreso' : 'gasto') || t.categoria === antes) return;
     state.correo.reglas[t.comercio] = t.categoria;
     t.auto = false;
     state.tx.forEach(o => { if (o.auto && o.comercio === t.comercio) o.categoria = t.categoria; });
@@ -196,8 +214,9 @@ if (typeof document !== 'undefined') {
   }
 
   async function sincronizar(manual) {
+    if (demo || sincronizando || !state.correo.url || !state.correo.clave) return;
+    if ((state.correo.lector || 0) < LECTOR) { state.correo.lector = LECTOR; state.correo.ultima = 0; avance = null; } // la app reconoce formatos nuevos: relee sin duplicar
     const { url, clave, ultima, desde: inicial } = state.correo;
-    if (demo || sincronizando || !url || !clave) return;
     let releer = false;
     sincronizando = true; progreso = ''; renderCorreo();
     const igual = () => state.correo.url === url && state.correo.clave === clave && state.correo.desde === inicial;
@@ -217,6 +236,8 @@ if (typeof document !== 'undefined') {
           if (ultima) { state.correo.ultima = 0; avance = null; save(); releer = true; return; }
         }
         const deudas = Array.isArray(r.deudas) ? r.deudas : [];
+        const notis = leerNotificaciones(Array.isArray(r.notis) ? r.notis : []);
+        r.items = [...r.items, ...notis.items]; r.sinLeer = (r.sinLeer || 0) + notis.sinLeer;
         av.items.push(...r.items); av.deudas.push(...deudas); av.avisos.push(...(r.avisos || [])); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + deudas.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);
@@ -257,7 +278,7 @@ if (typeof document !== 'undefined') {
     $('coTotal').innerHTML = s.total
       ? `<strong>${s.total} movimientos</strong> traídos de tu correo, del ${dia(s.desde)} al ${dia(s.hasta)}. ${s.cuentas.map(([k, n]) => `${esc(c.cuentas[k] || k)}: ${n}`).join(' · ')}`
       : c.ultima ? 'Todavía no hay movimientos traídos de tu correo.' : '';
-    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} yapeos no cuentan como ingreso porque no son de tu lista o son anteriores a tu fecha` : ''}.` : '';
+    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} pagos recibidos no cuentan como ingreso porque no son de tu lista o son anteriores a tu fecha` : ''}.` : '';
     $('coVer').hidden = !s.total;
     $('coSync').disabled = sincronizando;
     const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();

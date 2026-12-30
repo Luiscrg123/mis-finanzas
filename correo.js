@@ -4,7 +4,7 @@
 
 const CORREO_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const DIA = 86400000;
-const SCRIPT_ACTUAL = 2; // igual a VERSION en correo/Codigo.gs
+const SCRIPT_ACTUAL = 4; // igual a VERSION en correo/Codigo.gs
 
 const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
@@ -205,7 +205,7 @@ if (typeof document !== 'undefined') {
       const desde = Math.floor((ultima ? ultima - 7 * DIA : Date.parse(inicial + 'T00:00:00-05:00')) / 1000);
       const lectura = [url, clave, desde].join('|');
       /* Si la lectura anterior se cortó, sigue donde quedó. */
-      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], pagina: null, leidos: 0, sinLeer: 0 };
+      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], deudas: [], pagina: null, leidos: 0, sinLeer: 0 };
       const av = avance;
       do {
         const r = await pedirConPausas({ clave, desde, pagina: av.pagina });
@@ -216,16 +216,18 @@ if (typeof document !== 'undefined') {
           state.correo.script = version;
           if (ultima) { state.correo.ultima = 0; avance = null; save(); releer = true; return; }
         }
-        av.items.push(...r.items); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + (r.sinLeer || 0); av.pagina = r.siguiente;
+        const deudas = Array.isArray(r.deudas) ? r.deudas : [];
+        av.items.push(...r.items); av.deudas.push(...deudas); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + deudas.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);
       avance = null;
-      const r = agregar(av.items);
+      const r = agregar(av.items), deudas = window.deudasDelCorreo?.(av.deudas) || '';
       state.correo.ultima = av.inicio;
       state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios, otros: r.otros };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
-      if (manual || r.nuevos) toast(r.nuevos ? `${r.nuevos} movimientos nuevos desde tu correo` : 'Todo al día');
+      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, deudas].filter(Boolean).join(', ');
+      if (manual || hay) toast(hay ? hay + ' desde tu correo' : 'Todo al día');
     } catch (err) {
       if (!igual()) return;
       state.correo.nota = notaDeError(err);

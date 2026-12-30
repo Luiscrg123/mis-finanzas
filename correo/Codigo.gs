@@ -1,12 +1,16 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
- * Solo lee avisos del BCP y del BBVA, y solo devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos) a quien envíe la clave.
+ * Solo lee avisos del BCP, del BBVA y de Sip. A quien envíe la clave le devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos),
+ * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. No abre archivos adjuntos.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 2; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 4; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
+const DE_SIP = 'no-reply@servicioalcliente.sip.pe';
+const DE_CREDITO_BCP = 'estadodecuenta@notificacionesbcp.com.pe';
 const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución OR recepción)) OR ' +
-  '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)))';
+  '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)) OR ' +
+  '(from:' + DE_SIP + ' subject:"estado de cuenta") OR (from:' + DE_CREDITO_BCP + ' subject:credito))';
 
 function doGet() { return ContentService.createTextOutput('Mis Finanzas: conector activo.'); }
 
@@ -28,18 +32,23 @@ function leer(p) {
   const opciones = { q: CONSULTA + ' after:' + desde, maxResults: POR_PAGINA };
   if (p.pagina) opciones.pageToken = String(p.pagina);
   const lista = Gmail.Users.Messages.list('me', opciones);
-  const items = [];
+  const items = [], deudas = [];
   let sinLeer = 0;
   (lista.messages || []).forEach(function (m) {
     const msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
     const cab = {};
     (msg.payload.headers || []).forEach(function (h) { cab[h.name.toLowerCase()] = h.value; });
     const de = (/<([^>]+)>/.exec(cab.from || '') || [null, cab.from || ''])[1].trim().toLowerCase();
+    if (de === DE_SIP || de === DE_CREDITO_BCP) {
+      const deuda = interpretarDeuda(aTexto(cuerpo(msg.payload)), de, Number(msg.internalDate));
+      if (deuda) { deuda.id = m.id; deudas.push(deuda); } else sinLeer++;
+      return;
+    }
     if (REMITENTES.indexOf(de) < 0) return;
     const op = interpretar(aTexto(cuerpo(msg.payload)), Number(msg.internalDate));
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
-  return { ok: true, version: VERSION, items: items, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+  return { ok: true, version: VERSION, items: items, deudas: deudas, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
 }
 
 function cuerpo(parte) {
@@ -80,6 +89,18 @@ function cuentaDe(texto) {
   const banco = /BCP/.test(texto) ? 'BCP' : 'BBVA';
   const m = /Número de Tarjeta(?: de (?:Débito|Crédito))? [*•\s]*(\d{4})\b/i.exec(texto);
   return m ? banco + ' ' + m[1] : banco;
+}
+
+/* El recibo de Sip trae sus montos en el correo. El aviso de crédito del BCP solo dice que existe: el detalle va en un PDF con clave. */
+function interpretarDeuda(texto, de, ms) {
+  if (de === DE_CREDITO_BCP) return /informaci[oó]n de tu cr[eé]dito/i.test(texto) ? { tipo: 'credito', emisor: 'BCP', fecha: fechaDe('', ms) } : null;
+  if (!/Tarjeta de Crédito/i.test(texto)) return null;
+  const F = '(\\d{2})/(\\d{2})/(\\d{4})';
+  const ciclo = new RegExp(F + ' al ' + F).exec(texto);
+  const vence = new RegExp('Último día de pago:? ' + F, 'i').exec(texto);
+  const pago = /Pago del mes:? S\/ ?(\d[\d,]*(?:\.\d{1,2})?)/i.exec(texto);
+  if (!ciclo || !vence || !pago) return null;
+  return { tipo: 'recibo', emisor: 'Sip', monto: Number(pago[1].replace(/,/g, '')), hasta: ciclo[6] + '-' + ciclo[5] + '-' + ciclo[4], vence: vence[3] + '-' + vence[2] + '-' + vence[1] };
 }
 
 function interpretar(texto, ms) {

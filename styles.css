@@ -148,3 +148,4 @@ td.desc { white-space: normal; }
 .form-grid label.check { flex-direction: row; align-items: center; gap: 8px; }
 @media (max-width: 400px) { #deLista { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { #inTabla th, #inTabla td { padding-left: 5px; padding-right: 5px; } #inTabla td:last-child { white-space: normal; } #inTabla button.primary { padding: 7px 9px; } }
+.prox-pago { display: block; margin-top: 4px; }

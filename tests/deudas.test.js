@@ -9,6 +9,9 @@ const prestamo = o => ({ id: 'p', tipo: 'prestamo', nombre: 'Préstamo Acme', cu
 const tarjeta = o => ({ id: 'c', tipo: 'tarjeta', nombre: 'Tarjeta Sip', linea: 1000, cierre: 15, dia: 8, recibos: [{ vence: '2026-02-08', monto: 200 }], ...o });
 const gasto = o => ({ id: 'g', tipo: 'gasto', fecha: '2026-01-31', monto: 100, categoria: 'Deudas', desc: 'Acme', ...o });
 
+const estado = deudas => ({ deudas, tx: [], cats: { gasto: ['Deudas', 'Otros'], ingreso: ['Otros ingresos'] }, correo: { nombre: '', tc: 0, ignorados: [], reglas: {} } });
+let n = 0; const id = () => 't' + n++;
+
 test('préstamo: vencimientos a fin de mes, saldo y última cuota distinta', () => {
   const d = prestamo(), e = D.estadoDeuda(d, [], '2026-01-29');
   assert.deepStrictEqual(e.cuotas.map(c => c.vence), ['2026-01-31', '2026-02-28', '2026-03-31']);
@@ -44,6 +47,46 @@ test('aviso del día de pago y de la última cuota', () => {
   assert.match(D.avisoDePago('2027-01-31', 2, 0), /último día si el mes es más corto.*28 de febrero de 2027/);
   assert.strictEqual(D.avisoDePago('', 10, 0), '');
 });
+test('total de la tarjeta: línea utilizada, pagos posteriores y recibo nuevo', () => {
+  const d = tarjeta({ usada: { monto: 260, fecha: '2026-01-20', vistos: ['v'] } }), hoy = '2026-01-25';
+  const visto = gasto({ id: 'v', fecha: '2026-01-20', monto: 30, deudaId: 'c' });
+  const e = D.estadoDeuda(d, [visto], hoy);
+  assert.deepStrictEqual([e.saldo, e.pend, e.completo], [260, 170, true]);
+  assert.strictEqual(D.estadoDeuda(d, [visto, gasto({ fecha: '2026-01-22', monto: 170, deudaId: 'c' })], hoy).saldo, 90);
+  d.recibos.push({ vence: '2026-03-08', monto: 90 });
+  const f = D.estadoDeuda(d, [], '2026-02-20');
+  assert.deepStrictEqual([f.saldo, f.completo], [90, false]);
+});
+
+const recibo = o => ({ id: 'r1', tipo: 'recibo', emisor: 'Sip', monto: 200, hasta: '2026-01-15', vence: '2026-02-08', ...o });
+test('el recibo del correo crea la tarjeta, luego la actualiza y no se repite', () => {
+  const s = estado([]);
+  assert.deepStrictEqual(D.aplicarDeudas(s, [recibo({ id: 'r2', monto: 150, hasta: '2026-02-15', vence: '2026-03-09' }), recibo()], id), { nuevas: 1, actualizadas: 1 });
+  const d = s.deudas[0];
+  assert.deepStrictEqual([s.deudas.length, d.nombre, d.cierre, d.recibos.map(r => r.monto)], [1, 'Tarjeta Sip', 15, [200, 150]]);
+  d.recibos[1].monto = 140; // corregido a mano
+  assert.deepStrictEqual(D.aplicarDeudas(s, [recibo(), recibo({ id: 'r2', monto: 150, vence: '2026-03-09' })], id), { nuevas: 0, actualizadas: 0 });
+  assert.strictEqual(d.recibos[1].monto, 140);
+});
+test('el recibo del correo completa la tarjeta registrada a mano y respeta las eliminadas', () => {
+  const s = estado([tarjeta({ nombre: 'Tarjeta tarjeta SIP', recibos: [{ vence: '2026-02-08', monto: null }] })]);
+  assert.deepStrictEqual(D.aplicarDeudas(s, [recibo()], id), { nuevas: 0, actualizadas: 1 });
+  assert.deepStrictEqual([s.deudas.length, s.deudas[0].recibos[0].monto], [1, 200]);
+  s.deudas = []; s.correo.ignorados.push('r1');
+  D.aplicarDeudas(s, [recibo(), recibo({ id: '<x>' }), recibo({ id: 'z', emisor: 'Otro' }), recibo({ id: 'y', monto: 'x' }), null], id);
+  assert.strictEqual(s.deudas.length, 0);
+});
+test('aviso de crédito del BCP: solo si no está registrado', () => {
+  const s = estado([]), hoy = '2026-01-29', hay = () => D.creditosSinRegistrar(s, hoy).length;
+  D.aplicarDeudas(s, [{ id: 'k', tipo: 'credito', emisor: 'BCP', fecha: '2026-01-27' }], id);
+  assert.strictEqual(hay(), 1);
+  assert.strictEqual(D.creditosSinRegistrar(s, '2026-04-29').length, 0);
+  s.deudas = [prestamo({ nombre: 'Crédito Yape' })]; assert.strictEqual(hay(), 0);
+  s.deudas = [prestamo()]; assert.strictEqual(hay(), 1);
+  s.correo.creditos.BCP.no = true;
+  D.aplicarDeudas(s, [{ id: 'k2', tipo: 'credito', emisor: 'BCP', fecha: '2026-01-28' }], id);
+  assert.strictEqual(hay(), 0);
+});
 test('pendiente del mes', () => {
   const s = { deudas: [prestamo(), tarjeta()], tx: [] };
   assert.strictEqual(D.pendienteEnMes(s, '2026-02'), 300);
@@ -51,9 +94,7 @@ test('pendiente del mes', () => {
   assert.strictEqual(D.pendienteEnMes(s, '2026-02'), 100);
 });
 
-const estado = deudas => ({ deudas, tx: [], cats: { gasto: ['Deudas', 'Otros'], ingreso: ['Otros ingresos'] }, correo: { nombre: '', tc: 0, ignorados: [], reglas: {} } });
 const aviso = o => ({ id: 'm1', tipo: 'gasto', medio: 'Yape/Plin', cuenta: 'BBVA', moneda: 'PEN', monto: 200, fecha: '2026-02-03', comercio: 'PLIN-X', ...o });
-let n = 0; const id = () => 't' + n++;
 
 test('el pago que llega del correo se une solo a la tarjeta, una vez', () => {
   const s = estado([tarjeta()]);

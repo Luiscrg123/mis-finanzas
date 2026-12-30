@@ -63,7 +63,8 @@
       </div>
 
       <div class="card" id="deResumen" hidden>
-        <h3>⏰ Deudas por pagar</h3>
+        <h3>💳 Tus deudas</h3>
+        <p id="deTotalResumen" class="deuda-total"></p>
         <div id="deProximas"></div>
       </div>
 
@@ -221,6 +222,7 @@
     <!-- DEUDAS -->
     <section id="tab-deudas" class="tab">
       <p id="deTotal" class="deuda-total" hidden></p>
+      <div id="deAvisos"></div>
       <div id="deLista" class="grid2"></div>
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
@@ -254,7 +256,7 @@
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
         <h2>Movimientos desde tu correo</h2>
-        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, y pagos con QR y Plin del BBVA.</p>
+        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
         <div class="form-grid">
           <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
           <label>Leer desde <input type="date" id="coDesde"></label>
@@ -286,7 +288,7 @@
           </div>
         </div>
         <div id="coActualizar" hidden>
-          <p><strong>Actualiza el script para traer también los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <p><strong>Actualiza el script para traer también tus deudas y los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
           <ol>
             <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
             <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>

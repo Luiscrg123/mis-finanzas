@@ -39,6 +39,8 @@ Pruebas: `node --test tests/*.test.js`
 
 - **Préstamo en cuotas:** cuota, número de cuotas, cuántas van pagadas y próximo vencimiento.
 - **Tarjeta de crédito:** línea, día de cierre, último día de pago y monto del recibo. Al cerrar un ciclo, la app pide el recibo nuevo.
+- **Desde el correo:** el recibo mensual de Sip crea la tarjeta o actualiza su monto y fecha. El aviso de crédito del BCP no trae montos, así que la app solo pide completar los datos. Lo demás se registra a mano.
+- **Total:** suma todas las cuotas pendientes y, en las tarjetas, el recibo. Con la línea utilizada incluye también lo comprado después del cierre.
 - Cada pago es un solo movimiento. Si llega un aviso del correo que coincide, se une a la deuda en vez de duplicarse.
 - Si anotas las compras de una tarjeta una por una, marca esa opción: el pago del recibo deja de sumar como gasto.
 

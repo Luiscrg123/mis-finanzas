@@ -48,6 +48,19 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && typeof x.comercio === 'string' && ['gasto', 'devolucion'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
+/* Qué revisar según la falla al pedirle los avisos al script. */
+function notaDeError(err) {
+  const nueva = ' Si cambias algo en Apps Script, publica una versión nueva: Implementar → Administrar implementaciones → lápiz → Nueva versión.';
+  switch (err.message) {
+    case 'sinred': return 'No hay conexión a internet.';
+    case 'acceso': return 'No llegué al script. Revisa que la dirección sea la de la aplicación web y que el acceso sea "Cualquier usuario", no "Cualquier usuario con una cuenta de Google".' + nueva;
+    case 'clave': return 'El script rechazó la clave. Copia el código de nuevo, pégalo en Código.gs y guarda.' + nueva;
+    case 'gmail': case 'interno': return 'El script respondió, pero no pudo leer Gmail. En Apps Script, revisa que en Servicios aparezca Gmail; si no está, pega el manifiesto en appsscript.json.' + nueva +
+      (err.detalle ? ' Detalle: ' + err.detalle : '');
+    default: return 'No pude sincronizar: ' + err.message;
+  }
+}
+
 /* Agrega los avisos a s sin duplicar. Devuelve un resumen. */
 function aplicarAvisos(s, items, nuevoId) {
   const c = s.correo;
@@ -86,7 +99,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos };
+if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos, notaDeError };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -109,9 +122,12 @@ if (typeof document !== 'undefined') {
 
   async function pedir(cuerpo) {
     /* text/plain evita la verificación previa de CORS, que Apps Script no admite. */
-    const res = await fetch(state.correo.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(cuerpo), credentials: 'omit' });
-    const r = await res.json();
-    if (!r.ok) throw new Error(r.error || 'interno');
+    let r;
+    try {
+      const res = await fetch(state.correo.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(cuerpo), credentials: 'omit' });
+      r = await res.json();
+    } catch { throw new Error(navigator.onLine === false ? 'sinred' : 'acceso'); } // sin acceso, Google responde con una página de inicio de sesión
+    if (!r.ok) throw Object.assign(new Error(r.error || 'interno'), { detalle: r.detalle });
     return r;
   }
 
@@ -137,9 +153,7 @@ if (typeof document !== 'undefined') {
       save(); render();
       if (manual || r.nuevos) toast(r.nuevos ? `${r.nuevos} movimientos nuevos desde tu correo` : 'Todo al día');
     } catch (err) {
-      state.correo.nota = err.message === 'clave'
-        ? 'El script rechazó la clave. Copia el código de nuevo y vuelve a implementarlo.'
-        : 'No pude leer tu correo. Revisa la dirección del script y que el acceso sea "Cualquier usuario".';
+      state.correo.nota = notaDeError(err);
       save(); if (manual) toast('No se pudo sincronizar');
     } finally { sincronizando = false; renderCorreo(); }
   }
@@ -193,6 +207,7 @@ if (typeof document !== 'undefined') {
     state.correo.url = url; save(); $('coUrl').value = ''; sincronizar(true);
   };
   $('coSync').onclick = () => sincronizar(true);
+  $('coCambiar').onclick = () => { state.correo.url = ''; state.correo.nota = ''; save(); renderCorreo(); $('coUrl').focus(); }; // conserva la clave: el script instalado sigue sirviendo
   $('coQuitar').onclick = () => {
     if (!confirm('¿Desconectar tu correo? Los movimientos ya agregados se mantienen. Para cortar el acceso del todo, elimina también el script en script.google.com.')) return;
     Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '' }); save(); renderCorreo();

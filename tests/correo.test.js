@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { nombreComercio, esPropio, aplicarAvisos } = require('../correo.js');
+const { nombreComercio, esPropio, aplicarAvisos, notaDeError } = require('../correo.js');
 
 const gs = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8'), gs);
@@ -74,4 +74,15 @@ test('descarta datos inválidos y recuerda reglas', () => {
   const s = estado(); s.correo.reglas['Pana Market'] = 'Otros';
   aplicarAvisos(s, [g(1), g(2, { id: '"><img>' }), g(3, { monto: 'x' }), null], id);
   assert.deepStrictEqual(s.tx.map(t => t.categoria), ['Otros']);
+});
+test('el script distingue la clave mala de la falla de Gmail, y el detalle exige la clave', () => {
+  const clave = 'a'.repeat(64);
+  const c = vm.createContext({ ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) } });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8').replace('__CLAVE__', clave), c);
+  const post = x => c.doPost({ postData: { contents: JSON.stringify(x) } });
+  assert.deepStrictEqual(post({ clave: 'x' }), { ok: false, error: 'clave' });
+  const r = post({ clave });
+  assert.strictEqual(r.error, 'gmail'); assert.match(r.detalle, /Gmail is not defined/);
+  assert.match(notaDeError(Object.assign(new Error(r.error), r)), /Servicios.*Gmail is not defined/);
+  assert.match(notaDeError(new Error('acceso')), /Cualquier usuario/);
 });

@@ -42,11 +42,19 @@ Pruebas: `node --test tests/*.test.js`
 - Cada pago es un solo movimiento. Si llega un aviso del correo que coincide, se une a la deuda en vez de duplicarse.
 - Si anotas las compras de una tarjeta una por una, marca esa opción: el pago del recibo deja de sumar como gasto.
 
+### Estado de cuenta Sip
+
+`sip.js` lee el PDF mensual de la tarjeta de crédito Sip dentro del navegador, con [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 (Apache 2.0, copia en `lib/pdfjs`). El archivo y la clave no se guardan ni se envían.
+
+- Agrega las compras una sola vez, aunque cargues el mismo PDF de nuevo, y pone el recibo en Deudas.
+- El pago de un recibo cargado no suma como gasto, porque sus compras ya suman.
+- Si los movimientos no suman lo que dice el recibo, no agrega nada.
+
 ## Publicar en GitHub Pages
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js` o `ingresos.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js`, `sip.js` o `ingresos.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

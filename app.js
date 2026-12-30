@@ -49,6 +49,7 @@ function normalize(s) {
     tx: Array.isArray(s.tx) ? s.tx : [],
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
     deudas: Array.isArray(s.deudas) ? s.deudas : [],
+    ingresos: Array.isArray(s.ingresos) ? s.ingresos : [],
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
   };
@@ -56,7 +57,7 @@ function normalize(s) {
 function normalizeCorreo(c) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5);
   const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], pendientes: [], lectura: null, reglas: {}, cuentas: {}, ...c };
+  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], pendientes: [], lectura: null, script: 1, reglas: {}, cuentas: {}, ...c };
 }
 function save() { if (!DEMO) localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
@@ -243,8 +244,10 @@ function render() {
   fillCats($('fxCategoria'), 'gasto', $('fxCategoria').value);
   if (!$('txId').value) resetTxForm();
   window.deudasVincular?.();
+  window.ingresosVincular?.();
   renderSummary(); renderTx(); renderFijos();
   window.renderDeudas?.();
+  window.renderIngresos?.();
   window.renderCorreo?.();
 }
 
@@ -476,7 +479,7 @@ function renderTx() {
   $('txBody').innerHTML = tx.map(t => `
     <tr>
       <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
-      <td class="desc">${esc(t.desc || '—')}${t.fijoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
+      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
       <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
       <td class="num ${t.tipo === 'ingreso' ? 'pos' : t.tipo === 'pago' ? 'muted' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>

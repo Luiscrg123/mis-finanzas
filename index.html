@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>Mis Finanzas</h1>
+    <h1><span class="logo">💸</span> Mis Finanzas</h1>
     <div class="month-nav">
       <button id="prevMonth" aria-label="Mes anterior">‹</button>
       <input type="month" id="monthPicker">
@@ -27,27 +27,81 @@
   <main>
     <!-- RESUMEN -->
     <section id="tab-resumen" class="tab active">
+      <div id="demoBanner" class="demo-banner" hidden>Estás viendo <strong>datos de ejemplo</strong>. Nada se guarda. <a href="./">Volver a mis datos</a></div>
+
+      <div class="hero">
+        <div class="hero-text">
+          <p class="hero-kicker" id="heroMonth">Diciembre 2026</p>
+          <h2 class="hero-title" id="heroTitle">Tu dinero este mes</h2>
+          <p class="hero-sub" id="heroSub">Registra tus ingresos y gastos para ver tu resumen.</p>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <svg viewBox="0 0 220 150" width="220" height="150">
+            <ellipse cx="110" cy="138" rx="90" ry="8" fill="#dbeafe"/>
+            <rect x="38" y="44" width="130" height="86" rx="14" fill="#2563eb"/>
+            <rect x="38" y="44" width="130" height="24" rx="12" fill="#1d4ed8"/>
+            <rect x="128" y="74" width="52" height="34" rx="10" fill="#1e40af"/>
+            <circle cx="146" cy="91" r="7" fill="#fbbf24"/>
+            <rect x="52" y="28" width="80" height="30" rx="6" fill="#86efac" transform="rotate(-8 92 43)"/>
+            <text x="86" y="49" font-size="16" font-weight="700" fill="#15803d" transform="rotate(-8 92 43)">S/</text>
+            <circle cx="182" cy="40" r="16" fill="#fbbf24"/><circle cx="182" cy="40" r="11" fill="#f59e0b"/>
+            <text x="177" y="45" font-size="13" font-weight="700" fill="#fff">S</text>
+            <circle cx="200" cy="72" r="11" fill="#fbbf24"/><circle cx="200" cy="72" r="7" fill="#f59e0b"/>
+            <path d="M14 112 l14 -18 l12 8 l16 -22" fill="none" stroke="#16a34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M48 80 l8 0 l0 8" fill="none" stroke="#16a34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+
       <div class="kpis">
-        <div class="kpi"><span>Ingresos</span><strong id="kpiIngresos" class="pos">S/ 0.00</strong></div>
-        <div class="kpi"><span>Gastos</span><strong id="kpiGastos" class="neg">S/ 0.00</strong></div>
-        <div class="kpi"><span>Balance</span><strong id="kpiBalance">S/ 0.00</strong></div>
-        <div class="kpi"><span>Tasa de ahorro</span><strong id="kpiAhorro">0%</strong></div>
+        <div class="kpi"><div class="kpi-ico" style="background:#dcfce7">💰</div><div><span>Ingresos</span><strong id="kpiIngresos" class="pos">S/ 0.00</strong><div class="spark" id="sparkIn"></div></div></div>
+        <div class="kpi"><div class="kpi-ico" style="background:#fee2e2">🛒</div><div><span>Gastos</span><strong id="kpiGastos" class="neg">S/ 0.00</strong><div class="spark" id="sparkOut"></div></div></div>
+        <div class="kpi"><div class="kpi-ico" style="background:#dbeafe">⚖️</div><div><span>Balance</span><strong id="kpiBalance">S/ 0.00</strong><div class="spark" id="sparkBal"></div></div></div>
+        <div class="kpi"><div class="kpi-ico" style="background:#fef3c7">🐷</div><div><span>Tasa de ahorro</span><strong id="kpiAhorro">0%</strong><div class="kpi-note" id="kpiAhorroNote"></div></div></div>
       </div>
-      <div class="kpis small">
-        <div class="kpi"><span>Gastos fijos</span><strong id="kpiFijos">S/ 0.00</strong></div>
-        <div class="kpi"><span>Gastos variables</span><strong id="kpiVariables">S/ 0.00</strong></div>
-        <div class="kpi"><span>Fijos pendientes de pago</span><strong id="kpiPendientes">S/ 0.00</strong></div>
+
+      <div class="grid3">
+        <div class="card">
+          <h3>🎯 Ahorro del mes</h3>
+          <div id="savingsGauge" class="chart sm"></div>
+        </div>
+        <div class="card">
+          <h3>📌 Fijos vs variables</h3>
+          <div id="fixedChart" class="chart sm"></div>
+        </div>
+        <div class="card">
+          <h3>💳 Medios de pago</h3>
+          <div id="methodChart" class="chart sm"></div>
+        </div>
       </div>
+
       <div class="grid2">
         <div class="card">
-          <h2>¿En qué gasto?</h2>
+          <h3>🍩 ¿En qué gasto?</h3>
           <div id="catChart" class="chart"></div>
         </div>
         <div class="card">
-          <h2>Últimos 6 meses</h2>
-          <div id="trendChart" class="chart"></div>
+          <h3>📈 Gasto acumulado del mes</h3>
+          <div id="cumChart" class="chart"></div>
         </div>
       </div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>📊 Ingresos vs gastos, últimos 6 meses</h3>
+          <div id="trendChart" class="chart"></div>
+        </div>
+        <div class="card">
+          <h3>🗓️ Calendario de gastos</h3>
+          <div id="heatChart" class="chart"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🔥 Tus 5 gastos más grandes del mes</h3>
+        <div id="topList"></div>
+      </div>
+      <p class="muted center small-print">¿Quieres ver cómo luce con datos? <a href="?demo=1">Abrir con datos de ejemplo</a> (no toca tus datos).</p>
     </section>
 
     <!-- MOVIMIENTOS -->
@@ -88,7 +142,7 @@
             <tbody id="txBody"></tbody>
           </table>
         </div>
-        <p id="txEmpty" class="muted">No hay movimientos este mes.</p>
+        <div id="txEmpty" class="empty"><div class="empty-art">🧾</div><p>No hay movimientos este mes.<br><span class="muted">Agrega tu primer ingreso o gasto arriba.</span></p></div>
       </div>
     </section>
 
@@ -113,7 +167,7 @@
             <tbody id="fxBody"></tbody>
           </table>
         </div>
-        <p id="fxEmpty" class="muted">Aún no registras gastos fijos.</p>
+        <div id="fxEmpty" class="empty"><div class="empty-art">📅</div><p>Aún no registras gastos fijos.<br><span class="muted">Alquiler, luz, agua, internet, celular, cuotas...</span></p></div>
         <p class="total-line">Total fijo mensual: <strong id="fxTotal">S/ 0.00</strong></p>
       </div>
     </section>

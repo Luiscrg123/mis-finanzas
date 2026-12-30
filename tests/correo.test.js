@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { nombreComercio, esPropio, aplicarAvisos, notaDeError, esLimite } = require('../correo.js');
+const { nombreComercio, esPropio, aplicarAvisos, notaDeError, esLimite, resumenCorreo } = require('../correo.js');
 
 const gs = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8'), gs);
@@ -91,4 +91,9 @@ test('reconoce el límite por minuto de Gmail y no lo confunde con otras fallas'
   const cuota = e("API call to gmail.users.messages.get failed with error: Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'");
   assert.ok(esLimite(cuota)); assert.match(notaDeError(cuota), /limitando/);
   assert.ok(!esLimite(e('Gmail is not defined'))); assert.ok(!esLimite(new Error('acceso')));
+});
+test('resume los movimientos que vinieron del correo por cuenta', () => {
+  const r = resumenCorreo([{ correoId: 'a', cuenta: 'BCP 1234', fecha: '2026-03-02' }, { correoId: 'b', cuenta: 'BCP 1234', fecha: '2026-01-05' }, { correoId: 'c', cuenta: 'BBVA', fecha: '2026-02-01' }, { fecha: '2025-01-01' }]);
+  assert.deepStrictEqual(r, { total: 3, desde: '2026-01-05', hasta: '2026-03-02', cuentas: [['BCP 1234', 2], ['BBVA', 1]] });
+  assert.strictEqual(resumenCorreo([]).total, 0);
 });

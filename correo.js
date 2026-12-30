@@ -48,6 +48,14 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && typeof x.comercio === 'string' && ['gasto', 'devolucion'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
+/* Cuántos movimientos vinieron del correo, en total y por cuenta. */
+function resumenCorreo(tx) {
+  const mios = tx.filter(t => t.correoId), por = {};
+  mios.forEach(t => { const k = t.cuenta || 'Sin cuenta'; por[k] = (por[k] || 0) + 1; });
+  const fechas = mios.map(t => t.fecha).sort();
+  return { total: mios.length, desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '', cuentas: Object.entries(por).sort((a, b) => b[1] - a[1]) };
+}
+
 /* Tope de lecturas por minuto de la API de Gmail. */
 const esLimite = err => /quota|rate ?limit|too many/i.test(err.detalle || '');
 
@@ -106,7 +114,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos, notaDeError, esLimite };
+if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -172,6 +180,7 @@ if (typeof document !== 'undefined') {
       avance = null;
       const r = agregar(av.items);
       state.correo.ultima = av.inicio;
+      state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
       if (manual || r.nuevos) toast(r.nuevos ? `${r.nuevos} movimientos nuevos desde tu correo` : 'Todo al día');
@@ -198,6 +207,12 @@ if (typeof document !== 'undefined') {
     $('coPasos').hidden = conectado; $('coEstado').hidden = !conectado;
     $('coNota').textContent = c.nota || '';
     $('coUltima').textContent = sincronizando ? progreso || `Leyendo tus avisos...${avance?.leidos ? ` ${avance.leidos} leídos` : ''}` : c.ultima ? 'Última lectura: ' + new Date(c.ultima).toLocaleString('es-PE') : 'Aún sin leer';
+    const s = resumenCorreo(state.tx), l = c.lectura, dia = f => f.split('-').reverse().join('/');
+    $('coTotal').innerHTML = s.total
+      ? `<strong>${s.total} movimientos</strong> traídos de tu correo, del ${dia(s.desde)} al ${dia(s.hasta)}. ${s.cuentas.map(([k, n]) => `${esc(c.cuentas[k] || k)}: ${n}`).join(' · ')}`
+      : c.ultima ? 'Todavía no hay movimientos traídos de tu correo.' : '';
+    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}.` : '';
+    $('coVer').hidden = !s.total;
     $('coSync').disabled = sincronizando;
     const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();
     $('coCuentas').hidden = !cuentas.length;
@@ -244,11 +259,12 @@ if (typeof document !== 'undefined') {
     if (state.correo.nombre.split(/\s+/).length < 3) return toast('Escribe tu nombre completo');
     state.correo.url = url; save(); $('coUrl').value = ''; sincronizar(true);
   };
+  $('coVer').onclick = () => document.querySelector('[data-tab=movimientos]').click();
   $('coSync').onclick = () => sincronizar(true);
   $('coCambiar').onclick = () => { state.correo.url = ''; state.correo.nota = ''; save(); renderCorreo(); $('coUrl').focus(); }; // conserva la clave: el script instalado sigue sirviendo
   $('coQuitar').onclick = () => {
     if (!confirm('¿Desconectar tu correo? Los movimientos ya agregados se mantienen. Para cortar el acceso del todo, elimina también el script en script.google.com.')) return;
-    Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '', pendientes: [] }); save(); renderCorreo();
+    Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '', pendientes: [], lectura: null }); save(); renderCorreo();
   };
 
   const alVolver = () => { if (!document.hidden && Date.now() - (state.correo.ultima || 0) > 5 * 60000) sincronizar(false); };

@@ -4,7 +4,7 @@
 
 const CORREO_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const DIA = 86400000;
-const SCRIPT_ACTUAL = 5; // igual a VERSION en correo/Codigo.gs
+const SCRIPT_ACTUAL = 7; // igual a VERSION en correo/Codigo.gs
 
 const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
@@ -44,15 +44,17 @@ function envioPropio(remitente, nombre) {
 }
 
 /* Solo cuenta como ingreso lo que envía alguien de la lista. "Eva Rojas" reconoce "Rojas Paz Eva" y "Eva M Rojas P", pero no "Eva Paz Luna". */
+const DE_QUIEN = /^(Yape|Plin) de /;
 const TITULOS = new Set(['ING', 'INGENIERA', 'INGENIERO', 'ARQ', 'SR', 'SRA', 'DR', 'DRA', 'DE', 'DEL', 'LA']);
 const trozos = s => sinTildes(s).split(/[^A-Z0-9]+/).filter(Boolean);
 function esPagador(nombre, remitente) {
-  const n = trozos(nombre).filter(p => !TITULOS.has(p)), r = trozos(remitente);
-  return n.some(p => r.includes(p)) && n.every(p => r.some(x => x === p || (x.length === 1 && p.startsWith(x))));
+  const n = trozos(nombre).filter(p => !TITULOS.has(p)), r = trozos(String(remitente).replace(DE_QUIEN, ''));
+  if (n.some(p => r.includes(p)) && n.every(p => r.some(x => x === p || (x.length === 1 && p.startsWith(x))))) return true;
+  /* El BBVA abrevia: "EVA ROJAS" o "EVA LUCIA ROJAS PA" son "Eva Lucía Rojas Paz". */
+  return r.filter(x => n.includes(x)).length >= 2 && r.every(x => n.some(p => p.startsWith(x)));
 }
 const pagadoresDe = s => [...(s.correo.pagadores || []), ...(s.ingresos || []).map(f => f.nombre)];
 
-const DE_YAPE = 'Yape de ';
 function categoriaIngreso(desc, reglas, cats) {
   const c = Object.hasOwn(reglas, desc) && reglas[desc];
   return cats.includes(c) ? c : cats.includes('Otros ingresos') ? 'Otros ingresos' : cats[0];
@@ -114,7 +116,7 @@ function aplicarAvisos(s, items, nuevoId) {
       const previo = s.tx.find(t => !t.correoId && t.tipo === 'ingreso' && t.monto === monto
         && Math.abs(dias(t.fecha, x.fecha)) <= (t.ingresoId ? 3 : 1)); // un cobro fijo se marca con la fecha en que tocaba
       if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
-      const desc = DE_YAPE + nombre;
+      const desc = (/^BBVA/.test(x.cuenta) ? 'Plin de ' : 'Yape de ') + nombre;
       s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: categoriaIngreso(desc, c.reglas, s.cats.ingreso), desc,
         medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: desc, auto: true });
       r.nuevos++; continue;
@@ -162,7 +164,7 @@ if (typeof document !== 'undefined') {
 
   /* Al corregir una categoría, se recuerda para ese comercio o para quien envió el yapeo. */
   window.correoAlEditar = (t, antes) => {
-    if (!t.comercio || t.tipo !== (t.comercio.startsWith(DE_YAPE) ? 'ingreso' : 'gasto') || t.categoria === antes) return;
+    if (!t.comercio || t.tipo !== (DE_QUIEN.test(t.comercio) ? 'ingreso' : 'gasto') || t.categoria === antes) return;
     state.correo.reglas[t.comercio] = t.categoria;
     t.auto = false;
     state.tx.forEach(o => { if (o.auto && o.comercio === t.comercio) o.categoria = t.categoria; });
@@ -257,7 +259,7 @@ if (typeof document !== 'undefined') {
     $('coTotal').innerHTML = s.total
       ? `<strong>${s.total} movimientos</strong> traídos de tu correo, del ${dia(s.desde)} al ${dia(s.hasta)}. ${s.cuentas.map(([k, n]) => `${esc(c.cuentas[k] || k)}: ${n}`).join(' · ')}`
       : c.ultima ? 'Todavía no hay movimientos traídos de tu correo.' : '';
-    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} yapeos no cuentan como ingreso porque no son de tu lista o son anteriores a tu fecha` : ''}.` : '';
+    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} pagos recibidos no cuentan como ingreso porque no son de tu lista o son anteriores a tu fecha` : ''}.` : '';
     $('coVer').hidden = !s.total;
     $('coSync').disabled = sincronizando;
     const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body>
   <header class="top">
@@ -176,7 +176,7 @@
       </div>
       <div class="card">
         <h2>Quiénes te pagan</h2>
-        <p class="muted">De tu correo solo entran como ingreso los yapeos de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
+        <p class="muted">De tu correo solo entran como ingreso los yapeos y Plin de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
         <div class="form-grid">
           <label class="wide">Nombres, separados por comas <input type="text" id="inPagadores" maxlength="200" placeholder="Ej. Eva Rojas, Juan Paz"></label>
           <label>Contar desde <input type="date" id="inDesdeCorreo"></label>
@@ -296,7 +296,7 @@
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
         <h2>Movimientos desde tu correo</h2>
-        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
+        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, los avisos del BBVA que reenvíe tu iPhone, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
         <div class="form-grid">
           <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
           <label>Leer desde <input type="date" id="coDesde"></label>
@@ -328,7 +328,7 @@
           </div>
         </div>
         <div id="coActualizar" hidden>
-          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones y los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones y los yapeos y Plin que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
           <ol>
             <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
             <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>
@@ -363,11 +363,11 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=12"></script>
-  <script src="correo.js?v=12"></script>
-  <script src="deudas.js?v=12"></script>
-  <script src="ingresos.js?v=12"></script>
-  <script src="suscripciones.js?v=12"></script>
-  <script src="sip.js?v=12"></script>
+  <script src="app.js?v=14"></script>
+  <script src="correo.js?v=14"></script>
+  <script src="deudas.js?v=14"></script>
+  <script src="ingresos.js?v=14"></script>
+  <script src="suscripciones.js?v=14"></script>
+  <script src="sip.js?v=14"></script>
 </body>
 </html>

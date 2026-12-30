@@ -1,18 +1,22 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
  * Solo lee avisos del BCP, del BBVA y de Sip. A quien envíe la clave le devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos),
  * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. No abre archivos adjuntos.
+ * También lee los avisos del BBVA que tu iPhone te reenvía a ti mismo con los asuntos de DEL_IPHONE.
  * De los correos de suscripciones de FUENTES devuelve servicio, fecha y monto.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 5; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 7; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
 const DE_SIP = 'no-reply@servicioalcliente.sip.pe';
 const DE_CREDITO_BCP = 'estadodecuenta@notificacionesbcp.com.pe';
+/* Asuntos que usa el atajo del iPhone. Solo valen en correos enviados desde esta misma cuenta. */
+const DEL_IPHONE = /^(plin recibido|compra bbva)$/i;
 const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución OR recepción)) OR ' +
   '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)) OR ' +
   '(from:' + DE_SIP + ' subject:"estado de cuenta") OR (from:' + DE_CREDITO_BCP + ' subject:credito) OR ' +
-  '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire"))';
+  '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire") OR ' +
+  '(in:sent from:me subject:("plin recibido" OR "compra bbva")))';
 /* Correos que avisan un cobro o un vencimiento de suscripción. */
 const FUENTES = /@(?:[\w-]+\.)*(?:stripe|godaddy|capcut)\.com$/;
 
@@ -43,6 +47,13 @@ function leer(p) {
     const cab = {};
     (msg.payload.headers || []).forEach(function (h) { cab[h.name.toLowerCase()] = h.value; });
     const de = (/<([^>]+)>/.exec(cab.from || '') || [null, cab.from || ''])[1].trim().toLowerCase();
+    if (DEL_IPHONE.test((cab.subject || '').trim())) {
+      /* La etiqueta SENT solo la tiene lo que salió de esta cuenta: nadie más puede inventar un ingreso. */
+      if ((msg.labelIds || []).indexOf('SENT') < 0) return;
+      const texto = aTexto(cuerpo(msg.payload)), av = interpretarNotificacion(texto, Number(msg.internalDate));
+      if (av) { av.id = m.id; items.push(av); } else if (/plin|compra/i.test(texto)) sinLeer++; // vacío: el atajo se ejecutó a mano
+      return;
+    }
     if (FUENTES.test(de)) {
       interpretarSuscripcion(aTexto(cuerpo(msg.payload)), Number(msg.internalDate)).forEach(function (a, i) { a.id = m.id + '-' + i; avisos.push(a); });
       return;
@@ -139,6 +150,16 @@ function interpretar(texto, ms) {
     const c = /Comercio (.+?) Forma de pago (.{0,40})/i.exec(texto);
     return op(m, 'gasto', c && /créd/i.test(c[2]) ? 'Crédito' : 'Débito', c ? c[1] : 'Pago con QR');
   }
+  return null;
+}
+
+/* Notificaciones de la app del BBVA: "¡Recibiste un Plin!" y "COMPRA ACEPTADA". */
+function interpretarNotificacion(texto, ms) {
+  const num = function (s) { return Number(s.replace(/,/g, '')); };
+  let m = /(?:^|Plin\s*!?[^\p{L}\d]*)([\p{L}][\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(texto);
+  if (m) return { tipo: 'ingreso', medio: 'Yape/Plin', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA', moneda: m[2] === 'S/' ? 'PEN' : 'USD', monto: num(m[3]), fecha: fechaDe('', ms) };
+  m = /compra fue realizada con éxito en (.+?) por (\d[\d,]*(?:\.\d{1,2})?) (PEN|USD) con tarjeta de (débito|crédito) ?\*?(\d{4})/i.exec(texto);
+  if (m) return { tipo: 'gasto', medio: /créd/i.test(m[4]) ? 'Crédito' : 'Débito', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA ' + m[5], moneda: m[3].toUpperCase(), monto: num(m[2]), fecha: fechaDe('', ms) };
   return null;
 }
 

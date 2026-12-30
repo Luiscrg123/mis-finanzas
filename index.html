@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=9">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
   <header class="top">
@@ -23,6 +23,7 @@
     <button data-tab="ingresos">Ingresos</button>
     <button data-tab="fijos">Gastos fijos</button>
     <button data-tab="deudas">Deudas</button>
+    <button data-tab="suscripciones">Suscripciones</button>
     <button data-tab="respaldo">Respaldo</button>
   </nav>
 
@@ -65,6 +66,11 @@
       <div class="card" id="deResumen" hidden>
         <h3>⏰ Deudas por pagar</h3>
         <div id="deProximas"></div>
+      </div>
+
+      <div class="card" id="suResumen" hidden>
+        <h3>📺 Suscripciones por cobrar en 30 días</h3>
+        <div id="suProximas"></div>
       </div>
 
       <div class="grid3">
@@ -249,6 +255,30 @@
       </div>
     </section>
 
+    <!-- SUSCRIPCIONES -->
+    <section id="tab-suscripciones" class="tab">
+      <p id="suTotal" class="deuda-total"></p>
+      <div class="card">
+        <h2>Tus suscripciones</h2>
+        <p class="muted">Salen de los cobros y correos que lee la app. Marcar "Ya la cancelé" no la cancela en el servicio: sirve para avisarte si te vuelve a cobrar.</p>
+        <div id="suLista" class="grid2"></div>
+        <div id="suVacio" class="empty"><div class="empty-art">📺</div><p>Aún no veo suscripciones.<br><span class="muted">Conecta tu correo en Respaldo o anota una abajo.</span></p></div>
+        <details id="suViejas" hidden><summary id="suViejasTitulo"></summary><div id="suViejasLista" class="grid2"></div></details>
+      </div>
+      <div class="card">
+        <h2>Anotar una suscripción</h2>
+        <p class="muted">Para las que no avisan por correo, o una promoción gratis que luego empieza a cobrar.</p>
+        <form id="suForm" class="form-grid">
+          <label class="wide">Nombre <input type="text" id="suNombre" maxlength="60" required placeholder="Ej. Música Premium"></label>
+          <label>Monto <input type="number" id="suMonto" step="0.01" min="0.01" placeholder="Si lo sabes"></label>
+          <label>Moneda <select id="suMoneda"><option value="PEN">Soles</option><option value="USD">Dólares</option><option value="EUR">Euros</option></select></label>
+          <label>Cobra <select id="suCada"><option value="mes">Cada mes</option><option value="anio">Cada año</option></select></label>
+          <label>Próximo cobro <input type="date" id="suFecha" required></label>
+          <div class="form-actions"><button type="submit" class="primary">Guardar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- RESPALDO -->
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
@@ -285,7 +315,7 @@
           </div>
         </div>
         <div id="coActualizar" hidden>
-          <p><strong>Actualiza el script para traer también los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <p><strong>Actualiza el script para traer también los yapeos que recibes y los avisos de tus suscripciones.</strong> Es una sola vez y la dirección no cambia:</p>
           <ol>
             <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
             <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>
@@ -320,9 +350,10 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=9"></script>
-  <script src="correo.js?v=9"></script>
-  <script src="deudas.js?v=9"></script>
-  <script src="ingresos.js?v=9"></script>
+  <script src="app.js?v=11"></script>
+  <script src="correo.js?v=11"></script>
+  <script src="deudas.js?v=11"></script>
+  <script src="ingresos.js?v=11"></script>
+  <script src="suscripciones.js?v=11"></script>
 </body>
 </html>

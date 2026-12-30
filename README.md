@@ -20,11 +20,12 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Gastos fijos recurrentes con día de pago y botón "Marcar pagado".
 - Ingresos fijos por semana o por mes, con botón "Lo recibí".
 - Deudas: préstamos en cuotas y tarjetas de crédito, con lo que falta pagar y cuándo vence.
+- Suscripciones: próximos cobros, pruebas por terminar y aviso si una cancelada vuelve a cobrar.
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
 
 ## Movimientos desde el correo (opcional)
 
-`correo/Codigo.gs` se instala en tu cuenta de Google Apps Script y lee, con permiso de solo lectura, los avisos del BCP y del BBVA en tu Gmail. La app le pide los movimientos con una clave aleatoria de 256 bits que se genera y guarda en tu navegador. El script devuelve solo fecha, monto, comercio, medio de pago y cuenta (banco y 4 últimos dígitos). Los pasos están en la pestaña Respaldo.
+`correo/Codigo.gs` se instala en tu cuenta de Google Apps Script y lee, con permiso de solo lectura, los avisos del BCP y del BBVA y algunos correos de suscripciones en tu Gmail. La app le pide los movimientos con una clave aleatoria de 256 bits que se genera y guarda en tu navegador. El script devuelve solo fecha, monto, comercio, medio de pago y cuenta (banco y 4 últimos dígitos), y de las suscripciones, servicio, fecha y monto. Los pasos están en la pestaña Respaldo.
 
 - No subas al repo el código con la clave puesta.
 - Lo que te envías entre tus propias cuentas no se cuenta como gasto.
@@ -42,11 +43,17 @@ Pruebas: `node --test tests/*.test.js`
 - Cada pago es un solo movimiento. Si llega un aviso del correo que coincide, se une a la deuda en vez de duplicarse.
 - Si anotas las compras de una tarjeta una por una, marca esa opción: el pago del recibo deja de sumar como gasto.
 
+## Suscripciones
+
+- Une los cobros del mismo servicio con un mes o un año de diferencia y casi el mismo monto. Con un solo cobro queda "Por confirmar".
+- El script también lee tres tipos de correo: prueba por terminar (Stripe), renovación automática (GoDaddy) y vencimiento (CapCut). Otro formato se agrega en `interpretarSuscripcion()`.
+- No crea movimientos: solo avisa. Marcar una como cancelada no la cancela en el servicio.
+
 ## Publicar en GitHub Pages
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js` o `ingresos.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js` o `suscripciones.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

@@ -1,12 +1,16 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
- * Solo lee avisos del BCP y del BBVA, y solo devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos) a quien envíe la clave.
+ * Solo lee avisos del BCP y del BBVA y los correos de suscripciones de FUENTES. De los bancos devuelve fecha, monto, comercio, medio y cuenta
+ * (banco y 4 últimos dígitos); de las suscripciones, servicio, fecha y monto. Solo responde a quien envíe la clave.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 2; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 3; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
 const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución OR recepción)) OR ' +
-  '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)))';
+  '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)) OR ' +
+  '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire"))';
+/* Correos que avisan un cobro o un vencimiento de suscripción. */
+const FUENTES = /@(?:[\w-]+\.)*(?:stripe|godaddy|capcut)\.com$/;
 
 function doGet() { return ContentService.createTextOutput('Mis Finanzas: conector activo.'); }
 
@@ -28,18 +32,22 @@ function leer(p) {
   const opciones = { q: CONSULTA + ' after:' + desde, maxResults: POR_PAGINA };
   if (p.pagina) opciones.pageToken = String(p.pagina);
   const lista = Gmail.Users.Messages.list('me', opciones);
-  const items = [];
+  const items = [], avisos = [];
   let sinLeer = 0;
   (lista.messages || []).forEach(function (m) {
     const msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
     const cab = {};
     (msg.payload.headers || []).forEach(function (h) { cab[h.name.toLowerCase()] = h.value; });
     const de = (/<([^>]+)>/.exec(cab.from || '') || [null, cab.from || ''])[1].trim().toLowerCase();
+    if (FUENTES.test(de)) {
+      interpretarSuscripcion(aTexto(cuerpo(msg.payload)), Number(msg.internalDate)).forEach(function (a, i) { a.id = m.id + '-' + i; avisos.push(a); });
+      return;
+    }
     if (REMITENTES.indexOf(de) < 0) return;
     const op = interpretar(aTexto(cuerpo(msg.payload)), Number(msg.internalDate));
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
-  return { ok: true, version: VERSION, items: items, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+  return { ok: true, version: VERSION, items: items, avisos: avisos, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
 }
 
 function cuerpo(parte) {
@@ -111,4 +119,24 @@ function interpretar(texto, ms) {
     return op(m, 'gasto', c && /créd/i.test(c[2]) ? 'Crédito' : 'Débito', c ? c[1] : 'Pago con QR');
   }
   return null;
+}
+
+/* Prueba por terminar (Stripe), renovación automática (GoDaddy) o suscripción por vencer (CapCut). */
+function interpretarSuscripcion(texto, ms) {
+  const monedas = { 'S/': 'PEN', 'US$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP' };
+  const num = function (s) { return Number(s.replace(/,/g, '')); };
+  const iso = function (a, m, d) { return a + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); };
+  let m = /free trial for (.+?) with .+? will end soon\.? You have an upcoming payment on ([A-Z][a-z]+) (\d{1,2}), (\d{4})/.exec(texto);
+  if (m) {
+    const mes = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(m[2].slice(0, 3)) + 1;
+    const p = /will be charged (S\/|US\$|\$|€|£) ?(\d[\d,]*(?:\.\d{1,2})?) every (month|year)\b/.exec(texto);
+    return mes ? [{ tipo: 'prueba', servicio: m[1].slice(0, 60), fecha: iso(m[4], mes, m[3]), monto: p ? num(p[2]) : null, moneda: p ? monedas[p[1]] : null,
+      cada: p ? (p[3] === 'year' ? 'anio' : 'mes') : null, recibido: ms }] : [];
+  }
+  const out = [], re = /([a-z0-9-]+(?:\.[a-z]{2,})+) (\d+) años? Se renueva automáticamente el (\d{2})\/(\d{2})\/(\d{4}) por (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/gi;
+  while ((m = re.exec(texto))) out.push({ tipo: 'renueva', servicio: m[1].toLowerCase().slice(0, 60), fecha: iso(m[5], m[4], m[3]), monto: num(m[7]), moneda: monedas[m[6]], cada: m[2] === '1' ? 'anio' : null, recibido: ms });
+  if (out.length) return out;
+  m = /Your (.{2,40}?) subscription will expire (?:tomorrow|in (\d+) days?)/i.exec(texto);
+  if (m) return [{ tipo: 'vence', servicio: m[1], fecha: new Date(ms + (Number(m[2] || 1) * 24 - 5) * 3600 * 1000).toISOString().slice(0, 10), monto: null, moneda: null, cada: null, recibido: ms }];
+  return [];
 }

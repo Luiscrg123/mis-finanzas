@@ -4,11 +4,11 @@
 
 const CORREO_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const DIA = 86400000;
-const SCRIPT_ACTUAL = 2; // igual a VERSION en correo/Codigo.gs
+const SCRIPT_ACTUAL = 3; // igual a VERSION en correo/Codigo.gs
 
 const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
-  [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT/, 'Suscripciones'],
+  [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT|CLAUDE|CHATGPT|CAPCUT|GOOGLE ONE|CANVA|ADOBE|DUALHOOK|HBO|CRUNCHYROLL/, 'Suscripciones'],
   [/BOTICA|FARMA|CLINICA|HOSPITAL/, 'Salud'],
   [/GRIFO|ESTACION|APPARKA|UBER|CABIFY|INDRIVE|PRIMAX|REPSOL|PETROPERU/, 'Transporte'],
   [/CINE|STEAM|PLAYSTATION/, 'Entretenimiento'],
@@ -205,7 +205,7 @@ if (typeof document !== 'undefined') {
       const desde = Math.floor((ultima ? ultima - 7 * DIA : Date.parse(inicial + 'T00:00:00-05:00')) / 1000);
       const lectura = [url, clave, desde].join('|');
       /* Si la lectura anterior se cortó, sigue donde quedó. */
-      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], pagina: null, leidos: 0, sinLeer: 0 };
+      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], avisos: [], pagina: null, leidos: 0, sinLeer: 0 };
       const av = avance;
       do {
         const r = await pedirConPausas({ clave, desde, pagina: av.pagina });
@@ -216,11 +216,12 @@ if (typeof document !== 'undefined') {
           state.correo.script = version;
           if (ultima) { state.correo.ultima = 0; avance = null; save(); releer = true; return; }
         }
-        av.items.push(...r.items); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + (r.sinLeer || 0); av.pagina = r.siguiente;
+        av.items.push(...r.items); av.avisos.push(...(r.avisos || [])); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);
       avance = null;
       const r = agregar(av.items);
+      window.suscripcionesAvisos?.(av.avisos);
       state.correo.ultima = av.inicio;
       state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios, otros: r.otros };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');

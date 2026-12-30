@@ -50,6 +50,7 @@ function normalize(s) {
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
     deudas: Array.isArray(s.deudas) ? s.deudas : [],
     ingresos: Array.isArray(s.ingresos) ? s.ingresos : [],
+    suscripciones: { avisos: [], manuales: [], ajustes: {}, ...s.suscripciones },
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
   };
@@ -248,6 +249,7 @@ function render() {
   renderSummary(); renderTx(); renderFijos();
   window.renderDeudas?.();
   window.renderIngresos?.();
+  window.renderSuscripciones?.();
   window.renderCorreo?.();
 }
 

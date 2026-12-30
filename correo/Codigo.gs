@@ -14,7 +14,10 @@ function doPost(e) {
   try {
     const p = JSON.parse(e.postData.contents);
     if (CLAVE.length < 32 || p.clave !== CLAVE) r = { ok: false, error: 'clave' };
-    else r = leer(p);
+    else {
+      try { r = leer(p); }
+      catch (err) { r = { ok: false, error: 'gmail', detalle: String((err && err.message) || err).slice(0, 200) }; } // solo lo ve quien tiene la clave
+    }
   } catch (err) { r = { ok: false, error: 'interno' }; }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 }

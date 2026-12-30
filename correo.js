@@ -72,6 +72,22 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && typeof x.comercio === 'string' && ['gasto', 'devolucion', 'ingreso'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
+/* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
+const LECTOR = 1;
+function interpretarNotificacion(n) {
+  const num = s => Number(s.replace(/,/g, '')), base = { id: n.id, fecha: n.fecha };
+  let m = /(?:^|Plin\s*!?[^\p{L}\d]*)(\p{L}[\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(n.texto);
+  if (m) return { ...base, tipo: 'ingreso', medio: 'Yape/Plin', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA', moneda: m[2] === 'S/' ? 'PEN' : 'USD', monto: num(m[3]) };
+  m = /compra fue realizada con éxito en (.+?) por (\d[\d,]*(?:\.\d{1,2})?) (PEN|USD) con tarjeta de (débito|crédito) ?\*?(\d{4})/i.exec(n.texto);
+  if (m) return { ...base, tipo: 'gasto', medio: /créd/i.test(m[4]) ? 'Crédito' : 'Débito', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA ' + m[5], moneda: m[3].toUpperCase(), monto: num(m[2]) };
+  return null;
+}
+/* Sin contar los correos sin aviso, que salen al ejecutar el atajo a mano. */
+function leerNotificaciones(notis) {
+  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), items = con.map(interpretarNotificacion).filter(Boolean);
+  return { items, sinLeer: con.length - items.length };
+}
+
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
 function resumenCorreo(tx) {
   const mios = tx.filter(t => t.correoId && !t.correoId.startsWith('sip-')), por = {};
@@ -148,7 +164,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, nombreComercio, esPropio, envioPropio, esPagador, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, nombreComercio, esPropio, envioPropio, esPagador, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -198,8 +214,9 @@ if (typeof document !== 'undefined') {
   }
 
   async function sincronizar(manual) {
+    if (demo || sincronizando || !state.correo.url || !state.correo.clave) return;
+    if ((state.correo.lector || 0) < LECTOR) { state.correo.lector = LECTOR; state.correo.ultima = 0; avance = null; } // la app reconoce formatos nuevos: relee sin duplicar
     const { url, clave, ultima, desde: inicial } = state.correo;
-    if (demo || sincronizando || !url || !clave) return;
     let releer = false;
     sincronizando = true; progreso = ''; renderCorreo();
     const igual = () => state.correo.url === url && state.correo.clave === clave && state.correo.desde === inicial;
@@ -219,6 +236,8 @@ if (typeof document !== 'undefined') {
           if (ultima) { state.correo.ultima = 0; avance = null; save(); releer = true; return; }
         }
         const deudas = Array.isArray(r.deudas) ? r.deudas : [];
+        const notis = leerNotificaciones(Array.isArray(r.notis) ? r.notis : []);
+        r.items = [...r.items, ...notis.items]; r.sinLeer = (r.sinLeer || 0) + notis.sinLeer;
         av.items.push(...r.items); av.deudas.push(...deudas); av.avisos.push(...(r.avisos || [])); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + deudas.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);

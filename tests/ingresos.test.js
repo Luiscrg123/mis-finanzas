@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const I = require('../ingresos.js');
-const { aplicarAvisos, envioPropio, esPagador, SCRIPT_ACTUAL } = require('../correo.js');
+const { leerNotificaciones, aplicarAvisos, envioPropio, esPagador, SCRIPT_ACTUAL } = require('../correo.js');
 
 const gs = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8') + ';this.V = VERSION; this.Q = CONSULTA;', gs);
@@ -52,14 +52,15 @@ test('une cada yapeo con el cobro que tocaba, también al cambiar de mes', () =>
   assert.strictEqual(I.vincularCobros(s, coincide), 0);
 });
 test('lee las notificaciones del BBVA que reenvía el iPhone', () => {
-  const ms = Date.parse('2026-03-07T02:31:00Z'), lee = t => { const r = gs.interpretarNotificacion(gs.aTexto(t), ms); return r && { ...r }; };
+  const lee = t => { const [x] = leerNotificaciones([{ fecha: '2026-03-06', texto: gs.aTexto(t) }]).items; if (!x) return null; const { id, ...r } = x; return r; };
   const plin = { tipo: 'ingreso', medio: 'Yape/Plin', comercio: 'EVA ROJAS', cuenta: 'BBVA', moneda: 'PEN', monto: 1100.5, fecha: '2026-03-06' };
-  assert.deepStrictEqual(lee('¡Recibiste un Plin! 💸\nEVA ROJAS te plineó S/1,100.50 .\n\nEnviado desde mi iPhone'), plin);
+  assert.deepStrictEqual(lee('¡Recibiste un Plin! 💸<br/>EVA ROJAS te plineó S/1,100.50 .\n\nEnviado desde mi iPhone'), plin);
   assert.deepStrictEqual(lee('EVA ROJAS te plineó S/1,100.50 .'), plin);
   assert.deepStrictEqual(lee('COMPRA ACEPTADA Tu compra fue realizada con éxito en GRIFO SOL por 30 PEN con tarjeta de débito *0000'),
     { tipo: 'gasto', medio: 'Débito', comercio: 'GRIFO SOL', cuenta: 'BBVA 0000', moneda: 'PEN', monto: 30, fecha: '2026-03-06' });
   assert.strictEqual(lee('¡Enviaste un Plin! 💸 Plineaste S/73 a Eva Rojas .'), null);
   assert.strictEqual(lee('Enviado desde mi iPhone'), null);
+  assert.strictEqual(leerNotificaciones([{ texto: '' }, { texto: 'Enviado desde mi iPhone' }, { texto: 'Otro banco' }]).sinLeer, 1);
   const s = estado(); s.correo.pagadores = ['Eva Lucía Rojas Paz'];
   const r = aplicarAvisos(s, [{ ...plin, id: 'p1' }, { ...plin, id: 'p2', comercio: 'ANA MARIA PEREZ SO' }, { ...plin, id: 'p3', comercio: 'GIL MORA' }], id);
   assert.deepStrictEqual([r.nuevos, r.propios, r.otros, s.tx[0].desc], [1, 1, 1, 'Plin de Eva Rojas']);
@@ -72,7 +73,7 @@ test('del iPhone solo acepta lo que salió de la misma cuenta', () => {
   gs.Gmail = { Users: { Messages: { list: () => ({ messages: Object.keys(m).map(id => ({ id })) }),
     get: (_, id) => ({ labelIds: m[id], internalDate: '1772850660000', payload: dato(id === 'c' ? 'Enviado desde mi iPhone' : 'EVA ROJAS te plineó S/80 .') }) } } };
   const r = gs.leer({});
-  assert.deepStrictEqual([r.items.map(x => x.id).join(), r.sinLeer], ['a', 0]);
+  assert.deepStrictEqual([r.notis.map(x => x.id).join(), leerNotificaciones(r.notis).items.length, leerNotificaciones(r.notis).sinLeer, r.notis[0].fecha], ['a,c', 1, 0, '2026-03-06']);
 });
 test('solo entran las personas de la lista y desde la fecha elegida', () => {
   const s = estado();

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <header class="top">
@@ -195,6 +195,7 @@
           <label data-de-tipo="prestamo">Número de cuotas <input type="number" id="deCuotas" min="1" max="600" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Cuotas ya pagadas <input type="number" id="dePrevias" min="0" max="599" value="0" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Próximo vencimiento <input type="date" id="dePrimera" required></label>
+          <p id="deAviso" class="aviso" role="status" hidden></p>
           <label data-de-tipo="prestamo">Última cuota (S/) <input type="number" id="deUltima" step="0.01" min="0.01" placeholder="Si es distinta"></label>
           <label data-de-tipo="tarjeta">Línea de crédito (S/) <input type="number" id="deLinea" step="0.01" min="0"></label>
           <label data-de-tipo="tarjeta">Día de cierre <input type="number" id="deCierre" min="1" max="31" required></label>
@@ -271,8 +272,8 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=7"></script>
-  <script src="correo.js?v=7"></script>
-  <script src="deudas.js?v=7"></script>
+  <script src="app.js?v=10"></script>
+  <script src="correo.js?v=10"></script>
+  <script src="deudas.js?v=10"></script>
 </body>
 </html>

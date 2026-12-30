@@ -131,6 +131,7 @@ td.desc { white-space: normal; }
 #toast.show { opacity: 1; }
 
 /* Deudas */
+.aviso { grid-column: 1 / -1; margin: 0; padding: 10px 14px; border-left: 4px solid var(--pri); border-radius: 10px; background: #eff6ff; color: #1e3a8a; font-size: 14px; }
 .deuda-panel .form-actions { grid-column: 1 / -1; }
 .deuda h3 { margin: 0; }
 .deuda.terminada { opacity: .7; }

@@ -37,6 +37,13 @@ test('tarjeta sin monto: queda por ingresar', () => {
   const e = D.estadoDeuda(tarjeta({ recibos: [{ vence: '2026-02-08', monto: null }] }), [], '2026-02-01');
   assert.deepStrictEqual([e.pend, e.saldo, e.dias], [null, 0, 7]);
 });
+test('aviso del día de pago y de la última cuota', () => {
+  assert.strictEqual(D.avisoDePago('2026-11-05', 10, 7), 'Se entiende que usted paga el día 5 de cada mes. Le quedan 3 cuotas; la última vence el 5 de enero de 2027.');
+  assert.match(D.avisoDePago('2026-11-05', 10, 9), /Le queda 1 cuota, que vence el 5 de noviembre de 2026/);
+  assert.strictEqual(D.avisoDePago('2026-11-05', NaN, 0), 'Se entiende que usted paga el día 5 de cada mes.');
+  assert.match(D.avisoDePago('2027-01-31', 2, 0), /último día si el mes es más corto.*28 de febrero de 2027/);
+  assert.strictEqual(D.avisoDePago('', 10, 0), '');
+});
 test('pendiente del mes', () => {
   const s = { deudas: [prestamo(), tarjeta()], tx: [] };
   assert.strictEqual(D.pendienteEnMes(s, '2026-02'), 300);

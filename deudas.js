@@ -24,6 +24,15 @@ function cuotasDe(d, tx) {
   return out;
 }
 
+/* Lo que la app entiende con la fecha puesta en el formulario. */
+function avisoDePago(primera, total, previas) {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(primera)) return '';
+  const dia = +primera.slice(8), n = total - (previas || 0);
+  const larga = iso => new Date(iso + 'T12:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+  return `Se entiende que usted paga el día ${dia} de cada mes${dia > 28 ? ', o el último día si el mes es más corto' : ''}.`
+    + (n === 1 ? ` Le queda 1 cuota, que vence el ${larga(primera)}.` : n > 1 && n <= 600 ? ` Le quedan ${n} cuotas; la última vence el ${larga(masMeses(primera, n - 1))}.` : '');
+}
+
 /* Último cierre anterior a la fecha límite del recibo. */
 function cierreDe(d, vence) {
   const c = masMeses(vence, 0, d.cierre);
@@ -113,7 +122,7 @@ function vincularPagos(s, hoy) {
   return n;
 }
 
-if (typeof module !== 'undefined') module.exports = { masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar };
+if (typeof module !== 'undefined') module.exports = { avisoDePago, masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -213,6 +222,10 @@ if (typeof document !== 'undefined') {
   };
 
   /* ---- Alta y edición ---- */
+  function aviso() {
+    const texto = $('dePrimera').disabled ? '' : avisoDePago($('dePrimera').value, parseInt($('deCuotas').value, 10), parseInt($('dePrevias').value, 10));
+    $('deAviso').textContent = texto; $('deAviso').hidden = !texto;
+  }
   function campos() {
     const p = $('deTipo').value === 'prestamo', ed = deuda($('deId').value);
     const conPagos = !!ed && pagosDe(ed, state.tx).length > 0;
@@ -225,6 +238,7 @@ if (typeof document !== 'undefined') {
     $('deTitulo').textContent = ed ? `Editar "${ed.nombre}"` : 'Agregar deuda';
     $('deGuardar').textContent = ed ? 'Guardar cambios' : 'Agregar';
     $('deCancelar').hidden = !ed;
+    aviso();
   }
   function limpiar() { $('deForm').reset(); $('deId').value = ''; campos(); }
   function editar(d) {
@@ -234,6 +248,7 @@ if (typeof document !== 'undefined') {
     else { $('deLinea').value = d.linea || ''; $('deCierre').value = d.cierre; $('deCompras').checked = !!d.comprasAnotadas; }
     campos(); $('deForm').scrollIntoView({ behavior: 'smooth' });
   }
+  ['dePrimera', 'deCuotas', 'dePrevias'].forEach(id => { $(id).oninput = aviso; });
   $('deTipo').onchange = campos;
   $('deCancelar').onclick = limpiar;
   $('deForm').onsubmit = ev => {

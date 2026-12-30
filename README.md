@@ -35,6 +35,8 @@ Pruebas: `node --test tests/*.test.js`
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
+Al publicar cambios en `styles.css`, `app.js` o `correo.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+
 ## Uso local
 
 Abre `index.html` en el navegador. No necesita instalación ni build.

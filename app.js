@@ -55,7 +55,7 @@ function normalize(s) {
 function normalizeCorreo(c) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5);
   const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], pendientes: [], reglas: {}, cuentas: {}, ...c };
+  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], pendientes: [], lectura: null, reglas: {}, cuentas: {}, ...c };
 }
 function save() { if (!DEMO) localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 

@@ -42,7 +42,7 @@ if (typeof document !== 'undefined') {
   const corta = iso => `${iso.slice(8)}/${iso.slice(5, 7)}`;
   const fijo = id => state.ingresos.find(f => f.id === id);
 
-  window.ingresosVincular = () => { if (state.ingresos.length && vincularCobros(state, nombreCoincide)) save(); };
+  window.ingresosVincular = () => { if (state.ingresos.length && vincularCobros(state, (f, de) => esPagador(f.nombre, de))) save(); };
 
   window.renderIngresos = () => {
     fillCats($('inCategoria'), 'ingreso', $('inCategoria').value);
@@ -55,10 +55,11 @@ if (typeof document !== 'undefined') {
         <td>${corta(vence)}</td>
         <td class="desc">${esc(f.nombre)}</td>
         <td class="num pos">${money(t ? t.monto : f.monto)}</td>
-        <td>${t ? `<span class="badge ok">✓ Recibido el ${corta(t.fecha)}</span>${t.correoId ? '<span class="tag">del correo</span>' : ''}`
-          : vence <= hoy ? `<button class="primary" data-in="recibir" data-id="${esc(f.id)}" data-vence="${vence}">Lo recibí</button>` : '<span class="muted">Aún no toca</span>'}</td>
-        <td class="num">${t ? `<button class="icon" data-in="deshacer" data-id="${esc(t.id)}" title="Deshacer" aria-label="Deshacer">↺</button>` : ''}</td>
+        <td>${t ? `<span class="badge ok">✓ Recibido el ${corta(t.fecha)}</span>${t.correoId ? '<span class="tag">del correo</span>' : '<span class="tag">sin correo</span>'}`
+          : vence <= hoy ? `<button class="primary" data-in="recibir" data-id="${esc(f.id)}" data-vence="${vence}">Lo recibí</button>` : '<span class="muted">Aún no toca</span>'}${t ? `<button class="icon" data-in="deshacer" data-id="${esc(t.id)}" title="Deshacer" aria-label="Deshacer">↺</button>` : ''}</td>
       </tr>`).join('');
+    if (document.activeElement !== $('inPagadores')) $('inPagadores').value = state.correo.pagadores.join(', ');
+    if (document.activeElement !== $('inDesdeCorreo')) $('inDesdeCorreo').value = state.correo.ingresosDesde;
     $('inTabla').hidden = !cobros.length;
     $('inVacio').hidden = cobros.length > 0;
     $('inLista').innerHTML = state.ingresos.map(f => `<li>${catIcon(f.categoria)} ${esc(f.nombre)}: ${f.cada === 'mes' ? `cada mes, el día ${f.dia}` : `cada ${DIAS[f.dia]}`}
@@ -70,6 +71,8 @@ if (typeof document !== 'undefined') {
     $('inDiaMes').hidden = !mes; $('inDiaMes').querySelector('input').disabled = !mes;
     $('inDiaSemana').hidden = mes;
   }
+  $('inPagadores').onchange = e => { state.correo.pagadores = e.target.value.split(',').map(x => x.trim()).filter(Boolean); correoReleer(); toast('Lista guardada'); };
+  $('inDesdeCorreo').onchange = e => { if (e.target.value) { state.correo.ingresosDesde = e.target.value; correoReleer(); toast('Fecha guardada'); } };
   $('inCada').onchange = campos;
   $('inForm').onsubmit = e => {
     e.preventDefault();
@@ -77,7 +80,7 @@ if (typeof document !== 'undefined') {
     if (!nombre || !(monto > 0) || !$('inDesde').value) return;
     state.ingresos.push({ id: uid(), nombre, monto, cada, dia: cada === 'mes' ? Math.min(31, Math.max(1, parseInt($('inDia').value, 10) || 1)) : +$('inSemana').value,
       medio: $('inMedio').value, categoria: $('inCategoria').value, desde: $('inDesde').value });
-    save(); e.target.reset(); $('inDesde').value = todayISO(); campos(); render(); toast('Ingreso fijo guardado');
+    save(); e.target.reset(); $('inDesde').value = todayISO(); campos(); render(); correoReleer(); toast('Ingreso fijo guardado');
   };
 
   document.addEventListener('click', e => {

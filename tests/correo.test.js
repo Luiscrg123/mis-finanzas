@@ -59,7 +59,7 @@ test('enlaza anotados a mano y fijos, omite propios y dólares sin tipo de cambi
   const s = estado();
   s.tx.push({ id: 'a', tipo: 'gasto', monto: 10, fecha: '2026-03-02' }, { id: 'b', tipo: 'gasto', monto: 21, fecha: '2026-03-28', fijoId: 'f' });
   const items = [g(1), g(2, { monto: 21 }), g(3, { comercio: 'PLIN-Ana M Perez S' }), g(4, { moneda: 'USD' })];
-  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, anulados: 0, enDolares: 1 });
+  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, otros: 0, anulados: 0, enDolares: 1 });
   s.correo.tc = 3.5;
   assert.strictEqual(aplicarAvisos(s, items, id).nuevos, 1);
   assert.strictEqual(s.tx.at(-1).monto, 35);

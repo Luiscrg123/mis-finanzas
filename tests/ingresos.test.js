@@ -6,11 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const I = require('../ingresos.js');
-const { aplicarAvisos, envioPropio, SCRIPT_ACTUAL } = require('../correo.js');
+const { aplicarAvisos, envioPropio, esPagador, SCRIPT_ACTUAL } = require('../correo.js');
 
 const gs = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8') + ';this.V = VERSION; this.Q = CONSULTA;', gs);
-const estado = () => ({ tx: [], ingresos: [], cats: { gasto: ['Otros'], ingreso: ['Freelance', 'Otros ingresos'] }, correo: { nombre: 'Ana María Pérez Soto', tc: 0, ignorados: [], reglas: {} } });
+const estado = () => ({ tx: [], ingresos: [], cats: { gasto: ['Otros'], ingreso: ['Freelance', 'Otros ingresos'] }, correo: { nombre: 'Ana María Pérez Soto', tc: 0, ignorados: [], pagadores: ['Eva Rojas', 'Ana Pérez'], ingresosDesde: '2026-03-01', reglas: {} } });
 const y = (i, o) => ({ id: 'y' + i, tipo: 'ingreso', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', monto: 80, fecha: '2026-03-06', comercio: 'Rojas Paz Eva', ...o });
 let n = 0; const id = () => 'i' + n++;
 const semanal = { id: 'f', nombre: 'Ing. Eva', monto: 80, cada: 'semana', dia: 5, desde: '2026-03-01' };
@@ -50,4 +50,14 @@ test('une cada yapeo con el cobro que tocaba, también al cambiar de mes', () =>
   assert.strictEqual(I.vincularCobros(s, coincide), 3);
   assert.deepStrictEqual(s.tx.map(t => t.ingresoVence), ['2026-03-06', undefined, '2026-03-27', '2026-04-03']);
   assert.strictEqual(I.vincularCobros(s, coincide), 0);
+});
+test('solo entran las personas de la lista y desde la fecha elegida', () => {
+  const s = estado();
+  const items = [y(1), y(2, { comercio: 'Luna Paz Eva' }), y(3, { comercio: 'Gil Mora Leo' }), y(4, { fecha: '2026-02-27' })];
+  const r = aplicarAvisos(s, items, id);
+  assert.deepStrictEqual([r.nuevos, r.otros], [1, 3]);
+  s.ingresos.push({ ...semanal, nombre: 'Ing. Leo' }); // un ingreso fijo también cuenta como pagador
+  assert.strictEqual(aplicarAvisos(s, items, id).nuevos, 1);
+  assert.ok(esPagador('Eva Rojas', 'Eva M Rojas P')); assert.ok(esPagador('Eva Lucía Rojas', 'Eva L Rojas P'));
+  assert.ok(!esPagador('Ing.', 'Rojas Paz Eva')); assert.ok(!esPagador('', 'Eva'));
 });

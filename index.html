@@ -160,7 +160,7 @@
         <h2>Ingresos fijos del mes</h2>
         <div class="table-wrap" id="inTabla">
           <table>
-            <thead><tr><th>Fecha</th><th>Nombre</th><th class="num">Monto</th><th>Estado</th><th></th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Nombre</th><th class="num">Monto</th><th>Estado</th></tr></thead>
             <tbody id="inBody"></tbody>
           </table>
         </div>
@@ -168,8 +168,16 @@
         <ul id="inLista" class="legend"></ul>
       </div>
       <div class="card">
+        <h2>Quiénes te pagan</h2>
+        <p class="muted">De tu correo solo entran como ingreso los yapeos de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
+        <div class="form-grid">
+          <label class="wide">Nombres, separados por comas <input type="text" id="inPagadores" maxlength="200" placeholder="Ej. Eva Rojas, Juan Paz"></label>
+          <label>Contar desde <input type="date" id="inDesdeCorreo"></label>
+        </div>
+      </div>
+      <div class="card">
         <h2>Agregar ingreso fijo</h2>
-        <p class="muted">Los pagos que no son fijos se anotan en Movimientos.</p>
+        <p class="muted">Si a veces te pagan un extra, lo sumas al marcarlo como recibido.</p>
         <form id="inForm" class="form-grid">
           <label class="wide">Quién te paga <input type="text" id="inNombre" maxlength="60" required placeholder="Usa su nombre para reconocer sus yapeos"></label>
           <label>Monto (S/) <input type="number" id="inMonto" step="0.01" min="0.01" required></label>

@@ -28,7 +28,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 
 - No subas al repo el código con la clave puesta.
 - Lo que te envías entre tus propias cuentas no se cuenta como gasto.
-- Los yapeos que recibes en el BCP entran como ingreso; los que vienen de tu propio nombre no se cuentan.
+- Los yapeos que recibes en el BCP entran como ingreso solo si quien envía está en tu lista (pestaña Ingresos). La lista se guarda en tu navegador.
 - Si corriges la categoría de un comercio o de quien te yapea, la app la recuerda.
 - Al ampliar lo que lee el script, sube `VERSION` en `Codigo.gs` y `SCRIPT_ACTUAL` en `correo.js`: la app pide actualizarlo y relee desde el inicio sin duplicar.
 - Un banco nuevo o un aviso con otro formato requiere agregarlo en `interpretar()`.

@@ -31,6 +31,15 @@ test('BBVA Plin y QR, BCP devolución y aviso desconocido', () => {
   assert.deepStrictEqual([d.tipo, d.comercio, d.fecha], ['devolucion', 'EBN*MUSICA', '2026-03-01']); // sin fecha: usa la del correo, en Lima
   assert.strictEqual(leer('<p>Activaste tu Token</p>'), null);
 });
+test('deudas del correo: recibo de Sip y aviso de crédito del BCP', () => {
+  const de = (html, quien) => { const r = gs.interpretarDeuda(gs.aTexto(html), quien, Date.parse('2026-03-02T01:30:00Z')); return r && { ...r }; };
+  const sip = 'no-reply@servicioalcliente.sip.pe', bcpC = 'estadodecuenta@notificacionesbcp.com.pe';
+  const recibo = 'Aquí verás los movimientos realizados <br> con tu Tarjeta de Crédito del: <b> 16/01/2026 al 15/02/2026 </b><span>Pago del mes<br> <b>S/ 1,203.50</b></span><span>Pago mínimo<br><b>S/ 40.00</b></span><span>Último día de pago<br><b>08/03/2026</b></span>';
+  assert.deepStrictEqual(de(recibo, sip), { tipo: 'recibo', emisor: 'Sip', monto: 1203.5, hasta: '2026-02-15', vence: '2026-03-08' });
+  assert.strictEqual(de('<p>Tu Tarjeta de Crédito tiene una promoción</p>', sip), null);
+  assert.deepStrictEqual(de('te hacemos llegar la información de tu <b>CREDITO</b>.', bcpC), { tipo: 'credito', emisor: 'BCP', fecha: '2026-03-01' });
+  assert.strictEqual(de('la información de tu CUENTA', bcpC), null);
+});
 test('nombres y transferencias propias', () => {
   assert.strictEqual(nombreComercio('IZI*TIENDA X*001'), 'Tienda X');
   assert.strictEqual(nombreComercio('FACEBK* AB12'), 'Facebook Ads');
@@ -59,7 +68,7 @@ test('enlaza anotados a mano y fijos, omite propios y dólares sin tipo de cambi
   const s = estado();
   s.tx.push({ id: 'a', tipo: 'gasto', monto: 10, fecha: '2026-03-02' }, { id: 'b', tipo: 'gasto', monto: 21, fecha: '2026-03-28', fijoId: 'f' });
   const items = [g(1), g(2, { monto: 21 }), g(3, { comercio: 'PLIN-Ana M Perez S' }), g(4, { moneda: 'USD' })];
-  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, anulados: 0, enDolares: 1 });
+  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, otros: 0, anulados: 0, enDolares: 1 });
   s.correo.tc = 3.5;
   assert.strictEqual(aplicarAvisos(s, items, id).nuevos, 1);
   assert.strictEqual(s.tx.at(-1).monto, 35);

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <header class="top">
@@ -20,8 +20,10 @@
   <nav class="tabs">
     <button data-tab="resumen" class="active">Resumen</button>
     <button data-tab="movimientos">Movimientos</button>
+    <button data-tab="ingresos">Ingresos</button>
     <button data-tab="fijos">Gastos fijos</button>
     <button data-tab="deudas">Deudas</button>
+    <button data-tab="suscripciones">Suscripciones</button>
     <button data-tab="respaldo">Respaldo</button>
   </nav>
 
@@ -62,8 +64,14 @@
       </div>
 
       <div class="card" id="deResumen" hidden>
-        <h3>⏰ Deudas por pagar</h3>
+        <h3>💳 Tus deudas</h3>
+        <p id="deTotalResumen" class="deuda-total"></p>
         <div id="deProximas"></div>
+      </div>
+
+      <div class="card" id="suResumen" hidden>
+        <h3>📺 Suscripciones por cobrar en 30 días</h3>
+        <div id="suProximas"></div>
       </div>
 
       <div class="grid3">
@@ -152,6 +160,45 @@
       </div>
     </section>
 
+    <!-- INGRESOS -->
+    <section id="tab-ingresos" class="tab">
+      <p id="inTotal" class="deuda-total"></p>
+      <div class="card">
+        <h2>Ingresos fijos del mes</h2>
+        <div class="table-wrap" id="inTabla">
+          <table>
+            <thead><tr><th>Fecha</th><th>Nombre</th><th class="num">Monto</th><th>Estado</th></tr></thead>
+            <tbody id="inBody"></tbody>
+          </table>
+        </div>
+        <div id="inVacio" class="empty"><div class="empty-art">💰</div><p>No esperas ingresos fijos este mes.<br><span class="muted">Agrega abajo lo que te pagan cada semana o cada mes.</span></p></div>
+        <ul id="inLista" class="legend"></ul>
+      </div>
+      <div class="card">
+        <h2>Quiénes te pagan</h2>
+        <p class="muted">De tu correo solo entran como ingreso los yapeos de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
+        <div class="form-grid">
+          <label class="wide">Nombres, separados por comas <input type="text" id="inPagadores" maxlength="200" placeholder="Ej. Eva Rojas, Juan Paz"></label>
+          <label>Contar desde <input type="date" id="inDesdeCorreo"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Agregar ingreso fijo</h2>
+        <p class="muted">Si a veces te pagan un extra, lo sumas al marcarlo como recibido.</p>
+        <form id="inForm" class="form-grid">
+          <label class="wide">Quién te paga <input type="text" id="inNombre" maxlength="60" required placeholder="Usa su nombre para reconocer sus yapeos"></label>
+          <label>Monto (S/) <input type="number" id="inMonto" step="0.01" min="0.01" required></label>
+          <label>Cada cuánto <select id="inCada"><option value="semana">Cada semana</option><option value="mes">Cada mes</option></select></label>
+          <label id="inDiaSemana">Día <select id="inSemana"><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5" selected>Viernes</option><option value="6">Sábado</option><option value="0">Domingo</option></select></label>
+          <label id="inDiaMes">Día del mes <input type="number" id="inDia" min="1" max="31" value="1" required></label>
+          <label>Desde <input type="date" id="inDesde" required></label>
+          <label>Medio <select id="inMedio"><option>Yape/Plin</option><option>Transferencia</option><option>Efectivo</option></select></label>
+          <label>Categoría <select id="inCategoria"></select></label>
+          <div class="form-actions"><button type="submit" class="primary">Guardar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- FIJOS -->
     <section id="tab-fijos" class="tab">
       <div class="card">
@@ -181,6 +228,7 @@
     <!-- DEUDAS -->
     <section id="tab-deudas" class="tab">
       <p id="deTotal" class="deuda-total" hidden></p>
+      <div id="deAvisos"></div>
       <div id="deLista" class="grid2"></div>
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
@@ -205,6 +253,7 @@
           <label data-de-tipo="prestamo">Número de cuotas <input type="number" id="deCuotas" min="1" max="600" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Cuotas ya pagadas <input type="number" id="dePrevias" min="0" max="599" value="0" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Próximo vencimiento <input type="date" id="dePrimera" required></label>
+          <p id="deAviso" class="aviso" role="status" hidden></p>
           <label data-de-tipo="prestamo">Última cuota (S/) <input type="number" id="deUltima" step="0.01" min="0.01" placeholder="Si es distinta"></label>
           <label data-de-tipo="tarjeta">Línea de crédito (S/) <input type="number" id="deLinea" step="0.01" min="0"></label>
           <label data-de-tipo="tarjeta">Día de cierre <input type="number" id="deCierre" min="1" max="31" required></label>
@@ -219,11 +268,35 @@
       </div>
     </section>
 
+    <!-- SUSCRIPCIONES -->
+    <section id="tab-suscripciones" class="tab">
+      <p id="suTotal" class="deuda-total"></p>
+      <div class="card">
+        <h2>Tus suscripciones</h2>
+        <p class="muted">Salen de los cobros y correos que lee la app. Marcar "Ya la cancelé" no la cancela en el servicio: sirve para avisarte si te vuelve a cobrar.</p>
+        <div id="suLista" class="grid2"></div>
+        <div id="suVacio" class="empty"><div class="empty-art">📺</div><p>Aún no veo suscripciones.<br><span class="muted">Conecta tu correo en Respaldo o anota una abajo.</span></p></div>
+        <details id="suViejas" hidden><summary id="suViejasTitulo"></summary><div id="suViejasLista" class="grid2"></div></details>
+      </div>
+      <div class="card">
+        <h2>Anotar una suscripción</h2>
+        <p class="muted">Para las que no avisan por correo, o una promoción gratis que luego empieza a cobrar.</p>
+        <form id="suForm" class="form-grid">
+          <label class="wide">Nombre <input type="text" id="suNombre" maxlength="60" required placeholder="Ej. Música Premium"></label>
+          <label>Monto <input type="number" id="suMonto" step="0.01" min="0.01" placeholder="Si lo sabes"></label>
+          <label>Moneda <select id="suMoneda"><option value="PEN">Soles</option><option value="USD">Dólares</option><option value="EUR">Euros</option></select></label>
+          <label>Cobra <select id="suCada"><option value="mes">Cada mes</option><option value="anio">Cada año</option></select></label>
+          <label>Próximo cobro <input type="date" id="suFecha" required></label>
+          <div class="form-actions"><button type="submit" class="primary">Guardar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- RESPALDO -->
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
-        <h2>Gastos desde tu correo</h2>
-        <p class="muted">Agrega solos los consumos con tarjeta BCP, los pagos con QR y los Plin del BBVA que te avisan por Gmail.</p>
+        <h2>Movimientos desde tu correo</h2>
+        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
         <div class="form-grid">
           <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
           <label>Leer desde <input type="date" id="coDesde"></label>
@@ -254,6 +327,15 @@
             <button type="button" id="coQuitar">Desconectar</button>
           </div>
         </div>
+        <div id="coActualizar" hidden>
+          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones y los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <ol>
+            <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
+            <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>
+            <li>Elige <strong>Implementar → Administrar implementaciones</strong>, toca el lápiz, en Versión elige <strong>Nueva versión</strong> y toca Implementar.</li>
+            <li>Vuelve aquí y toca <strong>Sincronizar ahora</strong>.</li>
+          </ol>
+        </div>
         <p id="coNota" class="warn" role="status"></p>
       </div>
       <div class="card">
@@ -281,9 +363,11 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=8"></script>
-  <script src="correo.js?v=8"></script>
-  <script src="deudas.js?v=8"></script>
-  <script src="sip.js?v=8"></script>
+  <script src="app.js?v=12"></script>
+  <script src="correo.js?v=12"></script>
+  <script src="deudas.js?v=12"></script>
+  <script src="ingresos.js?v=12"></script>
+  <script src="suscripciones.js?v=12"></script>
+  <script src="sip.js?v=12"></script>
 </body>
 </html>

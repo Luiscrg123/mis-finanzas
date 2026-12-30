@@ -57,3 +57,12 @@ test('un recibo nuevo se suma a la tarjeta que ya existe', () => {
   aplicarSip(s, e, id);
   assert.deepStrictEqual([s.deudas.length, s.deudas[0].recibos.length, s.deudas[0].linea], [1, 2, 1500]);
 });
+test('el correo y el PDF del mismo recibo dejan una sola tarjeta, en cualquier orden', () => {
+  const { aplicarDeudas } = require('../deudas.js');
+  const correo = [{ id: 'm1', tipo: 'recibo', emisor: 'Sip', monto: 1090, hasta: '2026-04-10', vence: '2026-05-03' }];
+  for (const orden of [['correo', 'pdf'], ['pdf', 'correo'], ['correo', 'pdf', 'correo']]) {
+    const s = estado();
+    for (const o of orden) o === 'pdf' ? aplicarSip(s, interpretarSip(filas(MOVS, '1,090.00')), id) : aplicarDeudas(s, correo, id);
+    assert.deepStrictEqual([s.deudas.length, s.deudas[0].recibos.length, s.deudas[0].recibos[0].monto, s.deudas[0].comprasAnotadas, s.deudas[0].linea], [1, 1, 1090, true, 1500], orden.join());
+  }
+});

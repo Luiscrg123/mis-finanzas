@@ -1,13 +1,14 @@
 'use strict';
-/* Gastos desde el correo: pide los avisos bancarios al script que Luis instala en su propia cuenta de Google.
+/* Gastos e ingresos desde el correo: pide los avisos bancarios al script que Luis instala en su propia cuenta de Google.
  * La dirección y la clave del script se guardan solo en este navegador, dentro de state.correo. */
 
 const CORREO_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const DIA = 86400000;
+const SCRIPT_ACTUAL = 5; // igual a VERSION en correo/Codigo.gs
 
 const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
-  [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT/, 'Suscripciones'],
+  [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT|CLAUDE|CHATGPT|CAPCUT|GOOGLE ONE|CANVA|ADOBE|DUALHOOK|HBO|CRUNCHYROLL/, 'Suscripciones'],
   [/BOTICA|FARMA|CLINICA|HOSPITAL/, 'Salud'],
   [/^E ?S |GRIFO|ESTACION|APPARKA|UBER|CABIFY|INDRIVE|PRIMAX|REPSOL|PETROPERU/, 'Transporte'],
   [/CINE|STEAM|PLAYSTATION/, 'Entretenimiento'],
@@ -36,6 +37,27 @@ function esPropio(comercio, nombre) {
   return a.length >= 3 && a.length <= b.length && a.every((p, i) => b[i].startsWith(p));
 }
 
+/* Quien envía puede venir con los apellidos primero ("Ruiz Guevara Luis Carlos"). */
+function envioPropio(remitente, nombre) {
+  const p = String(remitente).trim().split(/\s+/);
+  return p.some((_, i) => esPropio('PLIN-' + [...p.slice(i), ...p.slice(0, i)].join(' '), nombre));
+}
+
+/* Solo cuenta como ingreso lo que envía alguien de la lista. "Eva Rojas" reconoce "Rojas Paz Eva" y "Eva M Rojas P", pero no "Eva Paz Luna". */
+const TITULOS = new Set(['ING', 'INGENIERA', 'INGENIERO', 'ARQ', 'SR', 'SRA', 'DR', 'DRA', 'DE', 'DEL', 'LA']);
+const trozos = s => sinTildes(s).split(/[^A-Z0-9]+/).filter(Boolean);
+function esPagador(nombre, remitente) {
+  const n = trozos(nombre).filter(p => !TITULOS.has(p)), r = trozos(remitente);
+  return n.some(p => r.includes(p)) && n.every(p => r.some(x => x === p || (x.length === 1 && p.startsWith(x))));
+}
+const pagadoresDe = s => [...(s.correo.pagadores || []), ...(s.ingresos || []).map(f => f.nombre)];
+
+const DE_YAPE = 'Yape de ';
+function categoriaIngreso(desc, reglas, cats) {
+  const c = Object.hasOwn(reglas, desc) && reglas[desc];
+  return cats.includes(c) ? c : cats.includes('Otros ingresos') ? 'Otros ingresos' : cats[0];
+}
+
 function categoriaDe(comercio, reglas, cats) {
   const nombre = nombreComercio(comercio);
   const auto = REGLAS.find(([re]) => re.test(sinTildes(comercio)));
@@ -45,7 +67,7 @@ function categoriaDe(comercio, reglas, cats) {
 }
 
 const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) && x.monto > 0 && Number.isFinite(x.monto)
-  && typeof x.comercio === 'string' && ['gasto', 'devolucion'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
+  && typeof x.comercio === 'string' && ['gasto', 'devolucion', 'ingreso'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
@@ -76,17 +98,27 @@ function notaDeError(err) {
 /* Agrega los avisos a s sin duplicar. Devuelve un resumen. */
 function aplicarAvisos(s, items, nuevoId) {
   const c = s.correo;
-  const r = { nuevos: 0, enlazados: 0, propios: 0, anulados: 0, enDolares: 0 };
+  const r = { nuevos: 0, enlazados: 0, propios: 0, otros: 0, anulados: 0, enDolares: 0 };
   const vistos = new Set([...c.ignorados, ...s.tx.map(t => t.correoId).filter(Boolean)]);
   const dias = (a, b) => (Date.parse(a) - Date.parse(b)) / DIA;
   const orden = x => x.fecha + (x.tipo === 'gasto' ? 0 : 1);
   for (const x of items.filter(itemValido).sort((a, b) => orden(a).localeCompare(orden(b)))) {
     if (vistos.has(x.id)) continue;
-    if (esPropio(x.comercio, c.nombre)) { r.propios++; continue; }
+    if (x.tipo === 'ingreso' ? envioPropio(x.comercio, c.nombre) : esPropio(x.comercio, c.nombre)) { r.propios++; continue; }
+    if (x.tipo === 'ingreso' && (x.fecha < (c.ingresosDesde || '') || !pagadoresDe(s).some(p => esPagador(p, x.comercio)))) { r.otros++; continue; }
     if (x.moneda === 'USD' && !(c.tc > 0)) { r.enDolares++; continue; }
     vistos.add(x.id);
     const monto = Math.round(x.monto * (x.moneda === 'USD' ? c.tc : 1) * 100) / 100;
     const nombre = nombreComercio(x.comercio);
+    if (x.tipo === 'ingreso') {
+      const previo = s.tx.find(t => !t.correoId && t.tipo === 'ingreso' && t.monto === monto
+        && Math.abs(dias(t.fecha, x.fecha)) <= (t.ingresoId ? 3 : 1)); // un cobro fijo se marca con la fecha en que tocaba
+      if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
+      const desc = DE_YAPE + nombre;
+      s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: categoriaIngreso(desc, c.reglas, s.cats.ingreso), desc,
+        medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: desc, auto: true });
+      r.nuevos++; continue;
+    }
     if (x.tipo === 'devolucion') {
       const g = s.tx.find(t => t.correoId && t.tipo === 'gasto' && t.comercio === nombre && t.monto === monto
         && dias(x.fecha, t.fecha) >= 0 && dias(x.fecha, t.fecha) <= 60);
@@ -114,11 +146,11 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, nombreComercio, esPropio, envioPropio, esPagador, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
-  let sincronizando = false, avance = null, progreso = '';
+  let sincronizando = false, otraVez = false, avance = null, progreso = '';
   const PAUSA = window.PAUSA_CORREO || 65000;
   const demo = typeof DEMO !== 'undefined' && DEMO;
 
@@ -128,13 +160,16 @@ if (typeof document !== 'undefined') {
   /* Un gasto borrado no debe volver en la próxima sincronización. */
   window.correoAlBorrar = t => { if (t?.correoId) state.correo.ignorados.push(t.correoId); };
 
-  /* Al corregir una categoría, se recuerda para ese comercio. */
+  /* Al corregir una categoría, se recuerda para ese comercio o para quien envió el yapeo. */
   window.correoAlEditar = (t, antes) => {
-    if (!t.comercio || t.tipo !== 'gasto' || t.categoria === antes) return;
+    if (!t.comercio || t.tipo !== (t.comercio.startsWith(DE_YAPE) ? 'ingreso' : 'gasto') || t.categoria === antes) return;
     state.correo.reglas[t.comercio] = t.categoria;
     t.auto = false;
     state.tx.forEach(o => { if (o.auto && o.comercio === t.comercio) o.categoria = t.categoria; });
   };
+
+  /* Al cambiar quién paga o desde cuándo, se vuelve a leer desde el inicio: lo omitido no se guardó. */
+  window.correoReleer = () => { otraVez = sincronizando; state.correo.ultima = 0; avance = null; save(); renderCorreo(); sincronizar(false); };
 
   async function pedir(cuerpo) {
     /* text/plain evita la verificación previa de CORS, que Apps Script no admite. */
@@ -163,32 +198,42 @@ if (typeof document !== 'undefined') {
   async function sincronizar(manual) {
     const { url, clave, ultima, desde: inicial } = state.correo;
     if (demo || sincronizando || !url || !clave) return;
+    let releer = false;
     sincronizando = true; progreso = ''; renderCorreo();
     const igual = () => state.correo.url === url && state.correo.clave === clave && state.correo.desde === inicial;
     try {
       const desde = Math.floor((ultima ? ultima - 7 * DIA : Date.parse(inicial + 'T00:00:00-05:00')) / 1000);
       const lectura = [url, clave, desde].join('|');
       /* Si la lectura anterior se cortó, sigue donde quedó. */
-      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], pagina: null, leidos: 0, sinLeer: 0 };
+      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], avisos: [], deudas: [], pagina: null, leidos: 0, sinLeer: 0 };
       const av = avance;
       do {
         const r = await pedirConPausas({ clave, desde, pagina: av.pagina });
         if (!igual()) return; // se desconectó o cambió la fecha mientras tanto
-        av.items.push(...r.items); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + (r.sinLeer || 0); av.pagina = r.siguiente;
+        /* Un script recién actualizado lee avisos que el anterior omitía: se vuelve a leer desde el inicio, sin duplicar. */
+        const version = r.version || 1;
+        if (version > state.correo.script) {
+          state.correo.script = version;
+          if (ultima) { state.correo.ultima = 0; avance = null; save(); releer = true; return; }
+        }
+        const deudas = Array.isArray(r.deudas) ? r.deudas : [];
+        av.items.push(...r.items); av.deudas.push(...deudas); av.avisos.push(...(r.avisos || [])); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + deudas.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);
       avance = null;
-      const r = agregar(av.items);
+      const r = agregar(av.items), deudas = window.deudasDelCorreo?.(av.deudas) || '';
+      window.suscripcionesAvisos?.(av.avisos);
       state.correo.ultima = av.inicio;
-      state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios };
+      state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios, otros: r.otros };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
-      if (manual || r.nuevos) toast(r.nuevos ? `${r.nuevos} movimientos nuevos desde tu correo` : 'Todo al día');
+      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, deudas].filter(Boolean).join(', ');
+      if (manual || hay) toast(hay ? hay + ' desde tu correo' : 'Todo al día');
     } catch (err) {
       if (!igual()) return;
       state.correo.nota = notaDeError(err);
       save(); if (manual) toast('No se pudo sincronizar');
-    } finally { sincronizando = false; progreso = ''; renderCorreo(); }
+    } finally { sincronizando = false; progreso = ''; renderCorreo(); if (otraVez) { otraVez = false; state.correo.ultima = 0; releer = true; } if (releer) sincronizar(manual); }
   }
 
   /* Los consumos en dólares esperan guardados hasta que haya tipo de cambio, sin volver a leer el correo. */
@@ -205,13 +250,14 @@ if (typeof document !== 'undefined') {
   window.renderCorreo = () => {
     const c = state.correo, conectado = !!c.url;
     $('coPasos').hidden = conectado; $('coEstado').hidden = !conectado;
+    $('coActualizar').hidden = !conectado || !c.ultima || c.script >= SCRIPT_ACTUAL;
     $('coNota').textContent = c.nota || '';
     $('coUltima').textContent = sincronizando ? progreso || `Leyendo tus avisos...${avance?.leidos ? ` ${avance.leidos} leídos` : ''}` : c.ultima ? 'Última lectura: ' + new Date(c.ultima).toLocaleString('es-PE') : 'Aún sin leer';
     const s = resumenCorreo(state.tx), l = c.lectura, dia = f => f.split('-').reverse().join('/');
     $('coTotal').innerHTML = s.total
       ? `<strong>${s.total} movimientos</strong> traídos de tu correo, del ${dia(s.desde)} al ${dia(s.hasta)}. ${s.cuentas.map(([k, n]) => `${esc(c.cuentas[k] || k)}: ${n}`).join(' · ')}`
       : c.ultima ? 'Todavía no hay movimientos traídos de tu correo.' : '';
-    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}.` : '';
+    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} yapeos no cuentan como ingreso porque no son de tu lista o son anteriores a tu fecha` : ''}.` : '';
     $('coVer').hidden = !s.total;
     $('coSync').disabled = sincronizando;
     const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();
@@ -231,7 +277,7 @@ if (typeof document !== 'undefined') {
       toast('Copiado');
     } catch { toast('No se pudo copiar. Abre la app desde su dirección web.'); }
   }
-  $('coCodigo').onclick = () => {
+  $('coCodigo').onclick = $('coCodigoNuevo').onclick = () => {
     if (!state.correo.clave) {
       state.correo.clave = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
       save();

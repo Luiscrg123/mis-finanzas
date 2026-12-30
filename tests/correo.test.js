@@ -13,20 +13,20 @@ const leer = html => { const r = gs.interpretar(gs.aTexto(html), Date.parse('202
 
 const bcp = (monto, tarjeta, comercio) => `<style>p{}</style><p>Hola <b>Ana,</b></p><p>Realizaste un consumo de <b>${monto}</b> con tu <b>Tarjeta de ${tarjeta} BCP</b> en <b>${comercio}.</b></p>
 <p>Por tu seguridad, te enviamos los <b>datos</b></p><td>Total del consumo</td><td>${monto}</td><td>Fecha y hora</td><td><a>01 de marzo de 2026 - 08:30 PM</a></td>
-<td>Empresa</td> <td><b>${comercio}</b></td><td>Número de operación</td><td>1</td>`;
+<td>Número de Tarjeta de Débito</td><td><b>************1234</b></td><td>Empresa</td> <td><b>${comercio}</b></td><td>Número de operación</td><td>1</td>`;
 
 test('BCP débito, crédito, dólares y miles', () => {
   assert.deepStrictEqual(leer(bcp('S/ 1,250.50', 'Débito', 'IZI*TIENDA X*001')),
-    { tipo: 'gasto', medio: 'Débito', comercio: 'IZI*TIENDA X*001', moneda: 'PEN', monto: 1250.5, fecha: '2026-03-01' });
+    { tipo: 'gasto', medio: 'Débito', comercio: 'IZI*TIENDA X*001', cuenta: 'BCP 1234', moneda: 'PEN', monto: 1250.5, fecha: '2026-03-01' });
   const c = leer(bcp('US$ 20.00', 'Crédito', 'WEB'));
   assert.deepStrictEqual([c.medio, c.moneda, c.monto], ['Crédito', 'USD', 20]);
 });
 test('BBVA Plin y QR, BCP devolución y aviso desconocido', () => {
   const p = leer("<p>Plineaste S/&nbsp;9.50&nbsp;a Rosa M Paz T</p><p>Detalles de tu plineo</p><td>ITF:</td><td>S/&nbsp;0.00</td><td>Fecha y hora:</td><td>5 de setiembre, 2026 13:55</td>");
-  assert.deepStrictEqual([p.comercio, p.monto, p.fecha, p.medio], ['PLIN-Rosa M Paz T', 9.5, '2026-09-05', 'Yape/Plin']);
+  assert.deepStrictEqual([p.cuenta, p.comercio, p.monto, p.fecha, p.medio], ['BBVA', 'PLIN-Rosa M Paz T', 9.5, '2026-09-05', 'Yape/Plin']);
   assert.strictEqual(leer('<p>Plineaste S/&nbsp;1,190&nbsp;a ANA PEREZ SOTO</p><p>Detalles de tu plineo</p>').monto, 1190); // el BBVA omite los decimales .00
-  const q = leer('<p>Importe pagado </p><p>S/ 5.90</p><p>Fecha de la operaci&oacute;n </p><p>28 de octubre, 2026</p><p>Comercio </p><p>TIENDA Y</p><p>Forma de pago </p><p>VISA COMPRAS</p>');
-  assert.deepStrictEqual([q.comercio, q.monto, q.fecha], ['TIENDA Y', 5.9, '2026-10-28']);
+  const q = leer('<p>Importe pagado </p><p>S/ 5.90</p><p>Fecha de la operaci&oacute;n </p><p>28 de octubre, 2026</p><p>Comercio </p><p>TIENDA Y</p><p>Forma de pago </p><p>VISA COMPRAS</p><p>N&uacute;mero de tarjeta </p><p>&bull; 5678</p>');
+  assert.deepStrictEqual([q.cuenta, q.comercio, q.monto, q.fecha], ['BBVA 5678', 'TIENDA Y', 5.9, '2026-10-28']);
   const d = leer('<p>Se ha devuelto el monto de <b>S/ 2.00</b> a tu <b>cuenta BCP.</b></p><td>Nombre del Comercio</td><td>EBN*MUSICA</td><td>Número de operación</td>');
   assert.deepStrictEqual([d.tipo, d.comercio, d.fecha], ['devolucion', 'EBN*MUSICA', '2026-03-01']); // sin fecha: usa la del correo, en Lima
   assert.strictEqual(leer('<p>Activaste tu Token</p>'), null);
@@ -44,7 +44,7 @@ test('nombres y transferencias propias', () => {
 const estado = () => ({ tx: [], cats: { gasto: ['Alimentación', 'Suscripciones', 'Otros'], ingreso: ['Otros ingresos'] },
   correo: { nombre: 'Ana María Pérez Soto', tc: 0, ignorados: [], reglas: {} } });
 let n = 0; const id = () => 't' + n++;
-const g = (i, o) => ({ id: 'm' + i, tipo: 'gasto', medio: 'Débito', moneda: 'PEN', monto: 10, fecha: '2026-03-01', comercio: 'PANA MARKET', ...o });
+const g = (i, o) => ({ id: 'm' + i, tipo: 'gasto', medio: 'Débito', cuenta: 'BCP 1234', moneda: 'PEN', monto: 10, fecha: '2026-03-01', comercio: 'PANA MARKET', ...o });
 
 test('no duplica al repetir y no revive borrados', () => {
   const s = estado();

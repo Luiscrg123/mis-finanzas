@@ -55,7 +55,7 @@ function normalize(s) {
 function normalizeCorreo(c) {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5);
   const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
-  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], reglas: {}, ...c };
+  return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], reglas: {}, cuentas: {}, ...c };
 }
 function save() { if (!DEMO) localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
 
@@ -466,14 +466,14 @@ function chip(cat) {
 function renderTx() {
   const q = $('txSearch').value.trim().toLowerCase();
   const tx = monthTx()
-    .filter(t => !q || [t.desc, t.categoria, t.medio].join(' ').toLowerCase().includes(q))
+    .filter(t => !q || [t.desc, t.categoria, t.medio, window.correoCuenta?.(t)].join(' ').toLowerCase().includes(q))
     .sort((a, b) => b.fecha.localeCompare(a.fecha));
   $('txBody').innerHTML = tx.map(t => `
     <tr>
       <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
       <td class="desc">${esc(t.desc || '—')}${t.fijoId ? '<span class="tag">fijo</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
-      <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}</td>
+      <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
       <td class="num ${t.tipo === 'ingreso' ? 'pos' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>
       <td class="num"><button class="icon" data-act="editTx" data-id="${t.id}" title="Editar">✎</button><button class="icon" data-act="deleteTx" data-id="${t.id}" title="Eliminar">✕</button></td>
     </tr>`).join('');
@@ -543,9 +543,9 @@ $('bkImport').onchange = async e => {
 };
 $('csvExport').onclick = () => {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Monto', 'Fijo']]
+  const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo']]
     .concat([...state.tx].sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, (t.tipo === 'gasto' ? -t.monto : t.monto).toFixed(2), t.fijoId ? 'sí' : '']));
+      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'gasto' ? -t.monto : t.monto).toFixed(2), t.fijoId ? 'sí' : '']));
   download(`movimientos-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('wipe').onclick = () => {

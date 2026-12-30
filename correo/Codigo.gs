@@ -1,5 +1,5 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
- * Solo lee avisos del BCP y del BBVA, y solo devuelve fecha, monto, comercio y tipo a quien envíe la clave.
+ * Solo lee avisos del BCP y del BBVA, y solo devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos) a quien envíe la clave.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
 const POR_PAGINA = 50;
@@ -52,7 +52,7 @@ function cuerpo(parte) {
 
 /* ---- Funciones puras (se prueban en tests/) ---- */
 function aTexto(html) {
-  const ent = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú',
+  const ent = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', bull: '•', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú',
     ntilde: 'ñ', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ' };
   return String(html)
     .replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ')
@@ -71,10 +71,18 @@ function fechaDe(texto, ms) {
   return new Date(ms - 5 * 3600 * 1000).toISOString().slice(0, 10); // hora de Lima (UTC-5)
 }
 
+/* Banco y últimos 4 dígitos de la tarjeta. Los Plin del BBVA no traen la cuenta de origen. */
+function cuentaDe(texto) {
+  const banco = /BCP/.test(texto) ? 'BCP' : 'BBVA';
+  const m = /Número de Tarjeta(?: de (?:Débito|Crédito))? [*•\s]*(\d{4})\b/i.exec(texto);
+  return m ? banco + ' ' + m[1] : banco;
+}
+
 function interpretar(texto, ms) {
   const IMPORTE = '(S\\/|US\\$|USD|\\$) ?(\\d[\\d,]*(?:\\.\\d{1,2})?)';
   const op = function (m, tipo, medio, comercio) {
     return { tipo: tipo, medio: medio, comercio: comercio.trim().replace(/\.$/, '').slice(0, 80),
+      cuenta: cuentaDe(texto),
       moneda: m[1] === 'S/' ? 'PEN' : 'USD', monto: Number(m[2].replace(/,/g, '')), fecha: fechaDe(texto, ms) };
   };
   let m = new RegExp('Realizaste un consumo de ' + IMPORTE + ' con tu (Tarjeta de (?:Débito|Crédito)).*? en (.+?) ?\\.? Por tu seguridad', 'i').exec(texto);

@@ -46,7 +46,7 @@ function categoriaDe(comercio, reglas, cats) {
 
 const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) && x.monto > 0 && Number.isFinite(x.monto)
   && typeof x.comercio === 'string' && ['gasto', 'devolucion'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
-  && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio);
+  && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
 /* Agrega los avisos a s sin duplicar. Devuelve un resumen. */
 function aplicarAvisos(s, items, nuevoId) {
@@ -70,16 +70,16 @@ function aplicarAvisos(s, items, nuevoId) {
         continue;
       }
       const cat = s.cats.ingreso.includes('Otros ingresos') ? 'Otros ingresos' : s.cats.ingreso[0];
-      s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: cat, desc: 'Devolución ' + nombre, medio: x.medio, correoId: x.id });
+      s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: cat, desc: 'Devolución ' + nombre, medio: x.medio, cuenta: x.cuenta, correoId: x.id });
       r.nuevos++; continue;
     }
     /* Si ya estaba anotado a mano (o como gasto fijo pagado), se enlaza en vez de duplicarlo. */
     const previo = s.tx.find(t => !t.correoId && t.tipo === 'gasto' && t.monto === monto
       && (t.fijoId ? t.fecha.slice(0, 7) === x.fecha.slice(0, 7) : Math.abs(dias(t.fecha, x.fecha)) <= 1));
-    if (previo) { previo.correoId = x.id; r.enlazados++; continue; }
+    if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
     s.tx.push({
       id: nuevoId(), tipo: 'gasto', fecha: x.fecha, monto, categoria: categoriaDe(x.comercio, c.reglas, s.cats.gasto),
-      desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, correoId: x.id, comercio: nombre, auto: true,
+      desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: nombre, auto: true,
     });
     r.nuevos++;
   }
@@ -92,6 +92,9 @@ if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, 
 if (typeof document !== 'undefined') {
   let sincronizando = false;
   const demo = typeof DEMO !== 'undefined' && DEMO;
+
+  /* Nombre que Luis le puso a la cuenta, o el banco con sus 4 dígitos. */
+  window.correoCuenta = t => t.cuenta ? state.correo.cuentas[t.cuenta] || t.cuenta : '';
 
   /* Un gasto borrado no debe volver en la próxima sincronización. */
   window.correoAlBorrar = t => { if (t?.correoId) state.correo.ignorados.push(t.correoId); };
@@ -147,6 +150,11 @@ if (typeof document !== 'undefined') {
     $('coNota').textContent = c.nota || '';
     $('coUltima').textContent = sincronizando ? 'Leyendo tus avisos...' : c.ultima ? 'Última lectura: ' + new Date(c.ultima).toLocaleString('es-PE') : 'Aún sin leer';
     $('coSync').disabled = sincronizando;
+    const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();
+    $('coCuentas').hidden = !cuentas.length;
+    if (!$('coCuentas').contains(document.activeElement)) {
+      $('coCuentas').innerHTML = cuentas.map(k => `<label>Nombre para ${esc(k)} <input type="text" maxlength="30" data-cuenta="${esc(k)}" value="${esc(c.cuentas[k] || '')}" placeholder="Ej. Personal, ADMII"></label>`).join('');
+    }
     const poner = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v ?? ''; };
     poner('coNombre', c.nombre); poner('coDesde', c.desde); poner('coTc', c.tc || '');
   };
@@ -171,6 +179,11 @@ if (typeof document !== 'undefined') {
   $('coNombre').onchange = e => { state.correo.nombre = e.target.value.trim(); save(); };
   $('coDesde').onchange = e => { if (e.target.value) { state.correo.desde = e.target.value; state.correo.ultima = 0; save(); renderCorreo(); } };
   $('coTc').onchange = e => { state.correo.tc = parseFloat(e.target.value) || 0; save(); };
+  $('coCuentas').onchange = e => {
+    const k = e.target.dataset.cuenta, v = e.target.value.trim(); if (!k) return;
+    if (v) state.correo.cuentas[k] = v; else delete state.correo.cuentas[k];
+    save(); render();
+  };
   $('coForm').onsubmit = e => {
     e.preventDefault();
     const url = $('coUrl').value.trim();

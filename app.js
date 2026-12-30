@@ -48,6 +48,7 @@ function normalize(s) {
     version: 1,
     tx: Array.isArray(s.tx) ? s.tx : [],
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
+    deudas: Array.isArray(s.deudas) ? s.deudas : [],
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
   };
@@ -68,7 +69,7 @@ function toast(msg) {
 function demoState() {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const s = normalize({}); const now = new Date();
-  const fijos = [['Alquiler', 900, 1, 'Vivienda'], ['Luz y agua', 140, 10, 'Servicios'], ['Internet y celular', 129, 15, 'Servicios'], ['Netflix + Spotify', 63, 20, 'Suscripciones'], ['Cuota laptop', 250, 25, 'Deudas']];
+  const fijos = [['Alquiler', 900, 1, 'Vivienda'], ['Luz y agua', 140, 10, 'Servicios'], ['Internet y celular', 129, 15, 'Servicios'], ['Netflix + Spotify', 63, 20, 'Suscripciones']];
   s.fijos = fijos.map(([nombre, monto, dia, categoria]) => ({ id: uid(), nombre, monto, dia, categoria, activo: true }));
   const vars = [['Almuerzo', 'Alimentación', 12, 25], ['Supermercado', 'Alimentación', 80, 220], ['Taxi / Uber', 'Transporte', 8, 25], ['Gasolina', 'Transporte', 60, 120], ['Cine', 'Entretenimiento', 25, 60], ['Farmacia', 'Salud', 15, 90], ['Ropa', 'Ropa', 60, 200], ['Curso online', 'Educación', 40, 150], ['Salida con amigos', 'Entretenimiento', 40, 140]];
   const medios = ['Efectivo', 'Débito', 'Crédito', 'Yape/Plin', 'Yape/Plin'];
@@ -134,6 +135,7 @@ $('txForm').onsubmit = e => {
   if (id) {
     const t = state.tx.find(x => x.id === id);
     const antes = t.categoria;
+    if (t.tipo === 'pago' && data.tipo === 'gasto') data.tipo = 'pago';
     Object.assign(t, data);
     window.correoAlEditar?.(t, antes);
     toast('Movimiento actualizado');
@@ -157,7 +159,8 @@ function resetTxForm() {
 }
 function editTx(id) {
   const t = state.tx.find(x => x.id === id); if (!t) return;
-  $('txId').value = t.id; $('txTipo').value = t.tipo; fillCats($('txCategoria'), t.tipo, t.categoria);
+  const tipo = t.tipo === 'pago' ? 'gasto' : t.tipo; // pago de tarjeta cuyas compras ya se anotaron: ver deudas.js
+  $('txId').value = t.id; $('txTipo').value = tipo; fillCats($('txCategoria'), tipo, t.categoria);
   $('txFecha').value = t.fecha; $('txMonto').value = t.monto; $('txDesc').value = t.desc; $('txMedio').value = t.medio;
   $('txSubmit').textContent = 'Guardar cambios'; $('txCancel').hidden = false;
   $('txForm').scrollIntoView({ behavior: 'smooth' });
@@ -239,7 +242,9 @@ function render() {
   $('monthPicker').value = month;
   fillCats($('fxCategoria'), 'gasto', $('fxCategoria').value);
   if (!$('txId').value) resetTxForm();
+  window.deudasVincular?.();
   renderSummary(); renderTx(); renderFijos();
+  window.renderDeudas?.();
   window.renderCorreo?.();
 }
 
@@ -248,8 +253,8 @@ function renderSummary() {
   const ing = sum(tx.filter(t => t.tipo === 'ingreso'));
   const gastos = tx.filter(t => t.tipo === 'gasto');
   const gas = sum(gastos);
-  const fijos = sum(gastos.filter(t => t.fijoId));
-  const pend = state.fijos.filter(f => !fijoPago(f)).reduce((a, f) => a + f.monto, 0);
+  const fijos = sum(gastos.filter(t => t.fijoId || t.deudaId));
+  const pend = state.fijos.filter(f => !fijoPago(f)).reduce((a, f) => a + f.monto, 0) + (window.deudasPendientes?.(month) || 0);
   const bal = ing - gas;
   const rate = ing > 0 ? Math.round((bal / ing) * 100) : null;
 
@@ -257,7 +262,7 @@ function renderSummary() {
   $('heroTitle').textContent = !tx.length ? 'Tu dinero este mes' : bal >= 0 ? `Te quedan ${money(bal)} 🎉` : `Gastaste ${money(-bal)} más de lo que ingresó`;
   $('heroSub').textContent = !tx.length
     ? 'Registra tus ingresos y gastos en la pestaña Movimientos para ver tus gráficos.'
-    : `Ingresaste ${money(ing)} y gastaste ${money(gas)} en ${gastos.length} movimientos.` + (pend > 0 ? ` Te faltan pagar ${money(pend)} de gastos fijos.` : '');
+    : `Ingresaste ${money(ing)} y gastaste ${money(gas)} en ${gastos.length} movimientos.` + (pend > 0 ? ` Te faltan pagar ${money(pend)} de gastos fijos${state.deudas.length ? ' y deudas' : ''}.` : '');
 
   $('kpiIngresos').textContent = money(ing);
   $('kpiGastos').textContent = money(gas);
@@ -322,7 +327,7 @@ function renderFixed(fijos, variables, pend) {
       ${seg.map(s => `<div title="${esc(s[0])}: ${esc(money(s[1]))}" style="width:${s[1] / total * 100}%;background:${s[2]}"></div>`).join('')}
     </div>
     <ul class="legend" style="margin:0">${seg.map(s => `<li><span class="sw" style="background:${s[2]}"></span>${s[0]}<span class="val">${money(s[1])}</span><span class="pct">${Math.round(s[1] / total * 100)}%</span></li>`).join('')}</ul>
-    <p class="kpi-note" style="margin-top:12px">✅ Llevas pagado el <b>${paidPct}%</b> de tus gastos fijos.</p>`;
+    <p class="kpi-note" style="margin-top:12px">✅ Llevas pagado el <b>${paidPct}%</b> de tus gastos fijos${state.deudas.length ? ' y deudas' : ''}.</p>`;
 }
 
 const METHOD_ICON = { 'Efectivo': '💵', 'Débito': '💳', 'Crédito': '🏦', 'Yape/Plin': '📱', 'Transferencia': '🔁' };
@@ -471,10 +476,10 @@ function renderTx() {
   $('txBody').innerHTML = tx.map(t => `
     <tr>
       <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
-      <td class="desc">${esc(t.desc || '—')}${t.fijoId ? '<span class="tag">fijo</span>' : ''}</td>
+      <td class="desc">${esc(t.desc || '—')}${t.fijoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
       <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
-      <td class="num ${t.tipo === 'ingreso' ? 'pos' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>
+      <td class="num ${t.tipo === 'ingreso' ? 'pos' : t.tipo === 'pago' ? 'muted' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>
       <td class="num"><button class="icon" data-act="editTx" data-id="${t.id}" title="Editar">✎</button><button class="icon" data-act="deleteTx" data-id="${t.id}" title="Eliminar">✕</button></td>
     </tr>`).join('');
   $('txEmpty').hidden = tx.length > 0;
@@ -535,7 +540,7 @@ $('bkImport').onchange = async e => {
     const key = await deriveKey(pass, unb64(file.salt), file.iter);
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(file.iv) }, key, unb64(file.data));
     const data = normalize(JSON.parse(new TextDecoder().decode(pt)));
-    if (!confirm(`El respaldo tiene ${data.tx.length} movimientos y ${data.fijos.length} gastos fijos. ¿Reemplazar los datos actuales?`)) return;
+    if (!confirm(`El respaldo tiene ${data.tx.length} movimientos, ${data.fijos.length} gastos fijos y ${data.deudas.length} deudas. ¿Reemplazar los datos actuales?`)) return;
     state = data; save(); render(); toast('Respaldo restaurado');
   } catch (err) {
     toast(err.message === 'formato' ? 'Archivo no válido' : 'Contraseña incorrecta o archivo dañado');
@@ -545,7 +550,7 @@ $('csvExport').onclick = () => {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo']]
     .concat([...state.tx].sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'gasto' ? -t.monto : t.monto).toFixed(2), t.fijoId ? 'sí' : '']));
+      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'ingreso' ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '']));
   download(`movimientos-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('wipe').onclick = () => {

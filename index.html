@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body>
   <header class="top">
@@ -184,6 +184,16 @@
       <div id="deLista" class="grid2"></div>
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
+        <h2>Cargar estado de cuenta Sip</h2>
+        <p class="muted">Elige el PDF que Sip te envía cada mes. Agrega tus compras una por una y el recibo por pagar. El archivo se lee en este navegador; ni el PDF ni la clave se guardan o se envían.</p>
+        <form id="siForm" class="form-grid">
+          <label class="wide">PDF del estado de cuenta <input type="file" id="siPdf" accept="application/pdf,.pdf" required></label>
+          <label>Clave del PDF (tu DNI) <input type="password" id="siClave" inputmode="numeric" autocomplete="off" required></label>
+          <div class="form-actions"><button type="submit" class="primary" id="siLeer">Cargar</button></div>
+        </form>
+        <p id="siNota" role="status"></p>
+      </div>
+      <div class="card">
         <h2 id="deTitulo">Agregar deuda</h2>
         <form id="deForm" class="form-grid">
           <input type="hidden" id="deId">
@@ -271,8 +281,9 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=7"></script>
-  <script src="correo.js?v=7"></script>
-  <script src="deudas.js?v=7"></script>
+  <script src="app.js?v=8"></script>
+  <script src="correo.js?v=8"></script>
+  <script src="deudas.js?v=8"></script>
+  <script src="sip.js?v=8"></script>
 </body>
 </html>

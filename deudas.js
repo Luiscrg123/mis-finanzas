@@ -113,7 +113,7 @@ function vincularPagos(s, hoy) {
   return n;
 }
 
-if (typeof module !== 'undefined') module.exports = { masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar };
+if (typeof module !== 'undefined') module.exports = { masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar, nombreCoincide };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {

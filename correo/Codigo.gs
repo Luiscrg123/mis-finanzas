@@ -1,10 +1,10 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
  * Solo lee avisos del BCP, del BBVA y de Sip. A quien envíe la clave le devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos),
- * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. No abre archivos adjuntos.
+ * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. Entrega el PDF del estado de cuenta de Sip tal como llegó, sin abrirlo: sigue protegido con tu clave.
  * De los correos de suscripciones de FUENTES devuelve servicio, fecha y monto.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 5; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 6; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
 const DE_SIP = 'no-reply@servicioalcliente.sip.pe';
@@ -24,7 +24,7 @@ function doPost(e) {
     const p = JSON.parse(e.postData.contents);
     if (CLAVE.length < 32 || p.clave !== CLAVE) r = { ok: false, error: 'clave' };
     else {
-      try { r = leer(p); }
+      try { r = p.pdf ? pdfDeSip(String(p.pdf)) : leer(p); }
       catch (err) { r = { ok: false, error: 'gmail', detalle: String((err && err.message) || err).slice(0, 200) }; } // solo lo ve quien tiene la clave
     }
   } catch (err) { r = { ok: false, error: 'interno' }; }
@@ -57,6 +57,20 @@ function leer(p) {
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
   return { ok: true, version: VERSION, items: items, deudas: deudas, avisos: avisos, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+}
+
+/* Solo entrega el PDF de un correo de Sip; con cualquier otro correo responde que no hay. */
+function pdfDeSip(id) {
+  if (!/^[\w-]{1,64}$/.test(id)) return { ok: false, error: 'pdf' };
+  const msg = Gmail.Users.Messages.get('me', id, { format: 'full' });
+  const de = (msg.payload.headers || []).filter(function (h) { return h.name.toLowerCase() === 'from'; })[0];
+  const correo = de ? (/<([^>]+)>/.exec(de.value) || [null, de.value])[1].trim().toLowerCase() : '';
+  const partes = [];
+  (function recorrer(x) { partes.push(x); (x.parts || []).forEach(recorrer); })(msg.payload);
+  const p = partes.filter(function (x) { return x.body && x.body.attachmentId && /\.pdf$/i.test(x.filename || ''); })[0];
+  if (correo !== DE_SIP || !p) return { ok: false, error: 'pdf' };
+  const datos = Gmail.Users.Messages.Attachments.get('me', id, p.body.attachmentId).data;
+  return { ok: true, pdf: Utilities.base64Encode(typeof datos === 'string' ? Utilities.base64DecodeWebSafe(datos) : datos) };
 }
 
 function cuerpo(parte) {

@@ -5,9 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
+  <section id="nuPuerta" class="puerta" hidden>
+    <span class="logo">💸</span>
+    <h1>Mis Finanzas</h1>
+    <p>Entra con tu cuenta de Google para ver tus datos. Se guardan en una carpeta privada de tu Drive que solo abre esta app.</p>
+    <button type="button" id="nuEntrar" class="primary">Entrar con Google</button>
+    <p id="nuNota" role="status"></p>
+  </section>
+  <div id="nuBarra" class="nube" hidden>
+    <span id="nuEstado" role="status"></span>
+    <button type="button" id="nuSeguir" class="primary" hidden>Seguir</button>
+    <span id="nuCuenta" class="muted"></span>
+    <button type="button" id="nuSalir">Salir</button>
+  </div>
   <header class="top">
     <h1><span class="logo">💸</span> Mis Finanzas</h1>
     <div class="month-nav">
@@ -233,12 +246,19 @@
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
         <h2>Cargar estado de cuenta Sip</h2>
-        <p class="muted">Elige el PDF que Sip te envía cada mes. Agrega tus compras una por una y el recibo por pagar. El archivo se lee en este navegador; ni el PDF ni la clave se guardan o se envían.</p>
+        <p class="muted">Agrega tus compras una por una y el recibo por pagar. El PDF se abre en este navegador; el archivo no se guarda.<span data-sin-nube> La clave tampoco.</span><span data-con-nube hidden> La clave se escribe una sola vez y queda en tu Drive privado.</span></p>
+        <form id="siCorreo" class="form-grid" hidden>
+          <p id="siCorreoTexto" class="wide"></p>
+          <label>Clave del PDF (tu DNI) <input type="password" id="siClaveCorreo" inputmode="numeric" autocomplete="off" required></label>
+          <div class="form-actions"><button type="submit" class="primary" id="siTraer">Cargar desde mi correo</button></div>
+        </form>
+        <p class="muted">También puedes elegir el archivo:</p>
         <form id="siForm" class="form-grid">
           <label class="wide">PDF del estado de cuenta <input type="file" id="siPdf" accept="application/pdf,.pdf" required></label>
-          <label>Clave del PDF (tu DNI) <input type="password" id="siClave" inputmode="numeric" autocomplete="off" required></label>
+          <label id="siClaveCampo">Clave del PDF (tu DNI) <input type="password" id="siClave" inputmode="numeric" autocomplete="off" required></label>
           <div class="form-actions"><button type="submit" class="primary" id="siLeer">Cargar</button></div>
         </form>
+        <p id="siRecordada" class="muted" hidden>Tu clave ya está guardada: cuando llegue un estado nuevo a tu correo, las compras entran solas. <button type="button" id="siOlvidar">Olvidar clave</button></p>
         <p id="siNota" role="status"></p>
       </div>
       <div class="card">
@@ -328,7 +348,7 @@
           </div>
         </div>
         <div id="coActualizar" hidden>
-          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones y los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones, los yapeos que recibes y el PDF de tu tarjeta Sip.</strong> Es una sola vez y la dirección no cambia:</p>
           <ol>
             <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
             <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>
@@ -340,7 +360,8 @@
       </div>
       <div class="card">
         <h2>Dónde están tus datos</h2>
-        <p>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se suben a GitHub ni a ningún servidor. Si conectas tu correo, la app solo consulta el script de tu propia cuenta de Google para traer los avisos. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
+        <p data-con-nube hidden>Tus datos se guardan en una <strong>carpeta privada de tu Google Drive</strong> que solo abre esta app. Los ves en cualquier equipo donde entres con la misma cuenta. En este navegador solo quedan, cifrados, los cambios que aún no llegan a tu Drive. Si quitas el acceso de la app en tu cuenta de Google, esa carpeta se borra: exporta antes un respaldo cifrado.</p>
+        <p data-sin-nube>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se suben a GitHub ni a ningún servidor. Si conectas tu correo, la app solo consulta el script de tu propia cuenta de Google para traer los avisos. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
       </div>
       <div class="card">
         <h2>Respaldo cifrado</h2>
@@ -363,11 +384,12 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=12"></script>
-  <script src="correo.js?v=12"></script>
-  <script src="deudas.js?v=12"></script>
-  <script src="ingresos.js?v=12"></script>
-  <script src="suscripciones.js?v=12"></script>
-  <script src="sip.js?v=12"></script>
+  <script src="nube.js?v=13"></script>
+  <script src="app.js?v=13"></script>
+  <script src="correo.js?v=13"></script>
+  <script src="deudas.js?v=13"></script>
+  <script src="ingresos.js?v=13"></script>
+  <script src="suscripciones.js?v=13"></script>
+  <script src="sip.js?v=13"></script>
 </body>
 </html>

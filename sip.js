@@ -1,6 +1,6 @@
 'use strict';
 /* Estado de cuenta de la tarjeta Sip: lee el PDF en este navegador y agrega sus compras.
- * El archivo y la clave no se envían a ningún lado ni se guardan. */
+ * El PDF se elige a mano o lo trae el script del correo, siempre cifrado. La clave solo se guarda en el Drive privado, si el ingreso de Google está activo. */
 
 const MONTO_SIP = /^(?:S\/\.?\s*)?(-?[\d,]+\.\d{1,2})$/;
 const CARGO_BANCO = /^(SEGURO|INTERES|COMISION|MEMBRESIA|PENALIDAD|ITF|PORTES|ENVIO)\b/;
@@ -96,6 +96,10 @@ if (typeof document !== 'undefined') {
     PasswordException: 'La clave no abre este PDF. Es tu número de DNI, sin espacios.',
     InvalidPDFException: 'Este archivo no es un PDF válido.',
     formato: 'No reconozco este PDF como un estado de cuenta de tu tarjeta de crédito Sip.',
+    lector: 'No pude cargar el lector de PDF. Revisa tu conexión.',
+    pdf: 'Ese correo ya no está en tu Gmail o no trae el PDF. Puedes elegir el archivo abajo.',
+    acceso: 'No llegué al script de tu correo. Revisa la conexión en Respaldo.', sinred: 'No hay conexión a internet.',
+    script: 'Falta actualizar el script de tu correo. Los pasos están en Respaldo.',
     suma: 'Los movimientos del PDF no suman lo que dice el recibo, así que no agregué nada.',
   };
   async function leerPdf(datos, password) {
@@ -108,19 +112,64 @@ if (typeof document !== 'undefined') {
       return filas;
     } finally { tarea.destroy(); }
   }
+  const dia = f => f.split('-').reverse().join('/');
+  /* Estados que llegaron al correo y cuyas compras aún no se cargan, del más antiguo al más nuevo. */
+  const porCargar = () => state.correo.url && state.correo.script >= 6
+    ? state.deudas.filter(d => d.tipo === 'tarjeta' && nombreCoincide(d, 'Sip')).flatMap(d => d.recibos)
+      .filter(x => x.correoId && !(state.correo.pdfs || []).includes(x.correoId)).sort((a, b) => a.vence.localeCompare(b.vence)) : [];
+
+  /* La clave solo se recuerda con el ingreso de Google activo: viaja con los datos al Drive privado. */
+  const guardada = () => window.nube ? state.correo.dni || '' : '';
+  let ocupado = false;
+
+  window.renderSip = () => {
+    const faltan = porCargar(), clave = guardada();
+    $('siCorreo').hidden = !faltan.length || !!clave;
+    if (faltan.length) $('siCorreoTexto').textContent = `Llegó a tu correo ${faltan.length === 1 ? 'el estado que vence el ' : 'los estados que vencen el '}${faltan.map(x => dia(x.vence)).join(' y el ')}. Pon la clave y la app trae el PDF sola.`;
+    $('siClaveCampo').hidden = !!clave; $('siClave').required = !clave;
+    $('siRecordada').hidden = !clave;
+  };
+
+  async function cargar(bytes, clave, correoId) {
+    const e = interpretarSip(await leerPdf(bytes, clave)), r = aplicarSip(state, e, uid);
+    const recibo = state.deudas.flatMap(d => d.recibos || []).find(x => x.correoId && x.vence === e.vence);
+    const hechos = [correoId, recibo?.correoId].filter(Boolean);
+    if (hechos.length) state.correo.pdfs = [...new Set([...(state.correo.pdfs || []), ...hechos])];
+    if (window.nube) state.correo.dni = clave;
+    save(); render();
+    return [`Recibo del ${dia(e.desde)} al ${dia(e.hasta)}: ${r.nuevos} ${r.nuevos === 1 ? 'movimiento agregado' : 'movimientos agregados'}`,
+      r.enlazados && `${r.enlazados} ya los habías anotado`, r.repetidos && `${r.repetidos} ya estaban cargados`].filter(Boolean).join(', ')
+      + `. Debes pagar ${money(e.pago)} hasta el ${dia(e.vence)}.` + (r.pagos ? ' El pago de este recibo ya no suma como gasto.' : '');
+  }
+  const falla = err => ERRORES[err.name] || ERRORES[err.message] || 'No pude leer el PDF: ' + err.message;
+  const leyendo = si => { ocupado = $('siLeer').disabled = $('siTraer').disabled = si; if (si) $('siNota').textContent = 'Leyendo el PDF...'; };
+
+  async function traer(clave) {
+    const notas = [];
+    leyendo(true);
+    try { for (const x of porCargar()) notas.push(await cargar(await correoPdf(x.correoId), clave, x.correoId)); }
+    catch (err) {
+      if (err.name === 'PasswordException' && guardada()) { state.correo.dni = ''; save(); renderSip(); } // que la vuelva a escribir
+      notas.push(falla(err));
+    } finally { leyendo(false); $('siNota').textContent = notas.join(' '); }
+  }
+  /* Tras leer el correo: con la clave guardada, las compras entran solas. */
+  window.sipTraer = () => { if (!ocupado && guardada() && porCargar().length) return traer(guardada()); };
+
   $('siForm').onsubmit = async ev => {
     ev.preventDefault();
-    const archivo = $('siPdf').files[0]; if (!archivo) return;
-    $('siLeer').disabled = true; $('siNota').textContent = 'Leyendo el PDF...';
-    try {
-      const e = interpretarSip(await leerPdf(new Uint8Array(await archivo.arrayBuffer()), $('siClave').value.trim()));
-      const r = aplicarSip(state, e, uid), dia = f => f.split('-').reverse().join('/');
-      save(); render(); $('siForm').reset();
-      $('siNota').textContent = [`Recibo del ${dia(e.desde)} al ${dia(e.hasta)}: ${r.nuevos} ${r.nuevos === 1 ? 'movimiento agregado' : 'movimientos agregados'}`,
-        r.enlazados && `${r.enlazados} ya los habías anotado`, r.repetidos && `${r.repetidos} ya estaban cargados`].filter(Boolean).join(', ')
-        + `. Debes pagar ${money(e.pago)} hasta el ${dia(e.vence)}.` + (r.pagos ? ' El pago de este recibo ya no suma como gasto.' : '');
-    } catch (err) {
-      $('siNota').textContent = ERRORES[err.name] || ERRORES[err.message] || (err.message === 'lector' ? 'No pude cargar el lector de PDF. Revisa tu conexión.' : 'No pude leer el PDF: ' + err.message);
-    } finally { $('siLeer').disabled = false; $('siClave').value = ''; }
+    const archivo = $('siPdf').files[0]; if (!archivo || ocupado) return;
+    leyendo(true);
+    try { $('siNota').textContent = await cargar(new Uint8Array(await archivo.arrayBuffer()), guardada() || $('siClave').value.trim()); $('siForm').reset(); }
+    catch (err) { $('siNota').textContent = falla(err); }
+    finally { leyendo(false); $('siClave').value = ''; }
+    window.sipTraer();
   };
+  $('siCorreo').onsubmit = async ev => {
+    ev.preventDefault(); if (ocupado) return;
+    const clave = $('siClaveCorreo').value.trim(); $('siClaveCorreo').value = '';
+    await traer(clave);
+  };
+  $('siOlvidar').onclick = () => { state.correo.dni = ''; save(); renderSip(); toast('Clave borrada'); };
+  renderSip();
 }

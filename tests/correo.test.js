@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { nombreComercio, esPropio, aplicarAvisos, notaDeError } = require('../correo.js');
+const { nombreComercio, esPropio, aplicarAvisos, notaDeError, esLimite } = require('../correo.js');
 
 const gs = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../correo/Codigo.gs'), 'utf8'), gs);
@@ -85,4 +85,10 @@ test('el script distingue la clave mala de la falla de Gmail, y el detalle exige
   assert.strictEqual(r.error, 'gmail'); assert.match(r.detalle, /Gmail is not defined/);
   assert.match(notaDeError(Object.assign(new Error(r.error), r)), /Servicios.*Gmail is not defined/);
   assert.match(notaDeError(new Error('acceso')), /Cualquier usuario/);
+});
+test('reconoce el límite por minuto de Gmail y no lo confunde con otras fallas', () => {
+  const e = d => Object.assign(new Error('gmail'), { detalle: d });
+  const cuota = e("API call to gmail.users.messages.get failed with error: Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'");
+  assert.ok(esLimite(cuota)); assert.match(notaDeError(cuota), /limitando/);
+  assert.ok(!esLimite(e('Gmail is not defined'))); assert.ok(!esLimite(new Error('acceso')));
 });

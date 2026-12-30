@@ -48,9 +48,13 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && typeof x.comercio === 'string' && ['gasto', 'devolucion'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
+/* Tope de lecturas por minuto de la API de Gmail. */
+const esLimite = err => /quota|rate ?limit|too many/i.test(err.detalle || '');
+
 /* Qué revisar según la falla al pedirle los avisos al script. */
 function notaDeError(err) {
   const nueva = ' Si cambias algo en Apps Script, publica una versión nueva: Implementar → Administrar implementaciones → lápiz → Nueva versión.';
+  if (esLimite(err)) return 'Google sigue limitando la lectura de tu correo. Espera unos minutos y toca Sincronizar ahora: sigue donde quedó si no cierras la app.';
   switch (err.message) {
     case 'sinred': return 'No hay conexión a internet.';
     case 'acceso': return 'No llegué al script. Revisa que la dirección sea la de la aplicación web y que el acceso sea "Cualquier usuario", no "Cualquier usuario con una cuenta de Google".' + nueva;
@@ -99,11 +103,12 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos, notaDeError };
+if (typeof module !== 'undefined') module.exports = { nombreComercio, esPropio, categoriaDe, aplicarAvisos, notaDeError, esLimite };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
-  let sincronizando = false;
+  let sincronizando = false, avance = null, progreso = '';
+  const PAUSA = window.PAUSA_CORREO || 65000;
   const demo = typeof DEMO !== 'undefined' && DEMO;
 
   /* Nombre que Luis le puso a la cuenta, o el banco con sus 4 dígitos. */
@@ -131,38 +136,65 @@ if (typeof document !== 'undefined') {
     return r;
   }
 
+  /* Google permite leer unos 300 correos por minuto; al llegar al límite se espera y se sigue en la misma página. */
+  async function pedirConPausas(cuerpo) {
+    for (let intento = 1; ; intento++) {
+      try { return await pedir(cuerpo); } catch (err) {
+        if (!esLimite(err) || intento > 4) throw err;
+        progreso = `Google pide una pausa de un minuto. Sigo solo, no cierres la app (${avance.leidos} avisos leídos).`;
+        renderCorreo();
+        await new Promise(r => setTimeout(r, PAUSA));
+        progreso = ''; renderCorreo();
+      }
+    }
+  }
+
   async function sincronizar(manual) {
-    const c = state.correo;
-    if (demo || sincronizando || !c.url || !c.clave) return;
-    sincronizando = true; renderCorreo();
+    const { url, clave, ultima, desde: inicial } = state.correo;
+    if (demo || sincronizando || !url || !clave) return;
+    sincronizando = true; progreso = ''; renderCorreo();
+    const igual = () => state.correo.url === url && state.correo.clave === clave && state.correo.desde === inicial;
     try {
-      const inicio = Date.now();
-      const desde = Math.floor((c.ultima ? c.ultima - 7 * DIA : Date.parse(c.desde + 'T00:00:00-05:00')) / 1000);
-      const items = []; let pagina = null, sinLeer = 0;
+      const desde = Math.floor((ultima ? ultima - 7 * DIA : Date.parse(inicial + 'T00:00:00-05:00')) / 1000);
+      const lectura = [url, clave, desde].join('|');
+      /* Si la lectura anterior se cortó, sigue donde quedó. */
+      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], pagina: null, leidos: 0, sinLeer: 0 };
+      const av = avance;
       do {
-        const r = await pedir({ clave: c.clave, desde, pagina });
-        items.push(...r.items); sinLeer += r.sinLeer || 0; pagina = r.siguiente;
-      } while (pagina);
-      if (state.correo.url !== c.url || state.correo.clave !== c.clave) return; // se desconectó mientras tanto
-      const r = aplicarAvisos(state, items, uid);
-      if (!r.enDolares) state.correo.ultima = inicio;
-      state.correo.nota = [
-        r.enDolares && `${r.enDolares} en dólares sin agregar: indica el tipo de cambio.`,
-        sinLeer && `${sinLeer} avisos con un formato que no reconozco.`,
-      ].filter(Boolean).join(' ');
+        const r = await pedirConPausas({ clave, desde, pagina: av.pagina });
+        if (!igual()) return; // se desconectó o cambió la fecha mientras tanto
+        av.items.push(...r.items); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + (r.sinLeer || 0); av.pagina = r.siguiente;
+        renderCorreo();
+      } while (av.pagina);
+      avance = null;
+      const r = agregar(av.items);
+      state.correo.ultima = av.inicio;
+      state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
       if (manual || r.nuevos) toast(r.nuevos ? `${r.nuevos} movimientos nuevos desde tu correo` : 'Todo al día');
     } catch (err) {
+      if (!igual()) return;
       state.correo.nota = notaDeError(err);
       save(); if (manual) toast('No se pudo sincronizar');
-    } finally { sincronizando = false; renderCorreo(); }
+    } finally { sincronizando = false; progreso = ''; renderCorreo(); }
   }
+
+  /* Los consumos en dólares esperan guardados hasta que haya tipo de cambio, sin volver a leer el correo. */
+  function agregar(items) {
+    const c = state.correo;
+    const todos = [...new Map([...c.pendientes, ...items].filter(itemValido).map(x => [x.id, x])).values()];
+    const r = aplicarAvisos(state, todos, uid);
+    const vistos = new Set([...c.ignorados, ...state.tx.map(t => t.correoId)]);
+    c.pendientes = c.tc > 0 ? [] : todos.filter(x => x.moneda === 'USD' && !vistos.has(x.id) && !esPropio(x.comercio, c.nombre));
+    return r;
+  }
+  const notaDolares = () => state.correo.pendientes.length ? `${state.correo.pendientes.length} en dólares sin agregar: indica el tipo de cambio.` : '';
 
   window.renderCorreo = () => {
     const c = state.correo, conectado = !!c.url;
     $('coPasos').hidden = conectado; $('coEstado').hidden = !conectado;
     $('coNota').textContent = c.nota || '';
-    $('coUltima').textContent = sincronizando ? 'Leyendo tus avisos...' : c.ultima ? 'Última lectura: ' + new Date(c.ultima).toLocaleString('es-PE') : 'Aún sin leer';
+    $('coUltima').textContent = sincronizando ? progreso || `Leyendo tus avisos...${avance?.leidos ? ` ${avance.leidos} leídos` : ''}` : c.ultima ? 'Última lectura: ' + new Date(c.ultima).toLocaleString('es-PE') : 'Aún sin leer';
     $('coSync').disabled = sincronizando;
     const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();
     $('coCuentas').hidden = !cuentas.length;
@@ -192,7 +224,10 @@ if (typeof document !== 'undefined') {
 
   $('coNombre').onchange = e => { state.correo.nombre = e.target.value.trim(); save(); };
   $('coDesde').onchange = e => { if (e.target.value) { state.correo.desde = e.target.value; state.correo.ultima = 0; save(); renderCorreo(); } };
-  $('coTc').onchange = e => { state.correo.tc = parseFloat(e.target.value) || 0; save(); };
+  $('coTc').onchange = e => { state.correo.tc = parseFloat(e.target.value) || 0;
+    if (state.correo.tc > 0 && state.correo.pendientes.length) { const r = agregar([]); state.correo.nota = ''; toast(`${r.nuevos} movimientos en dólares agregados`); }
+    save(); render(); renderCorreo();
+  };
   $('coCuentas').onchange = e => {
     const k = e.target.dataset.cuenta, v = e.target.value.trim(); if (!k) return;
     if (v) state.correo.cuentas[k] = v; else delete state.correo.cuentas[k];
@@ -210,7 +245,7 @@ if (typeof document !== 'undefined') {
   $('coCambiar').onclick = () => { state.correo.url = ''; state.correo.nota = ''; save(); renderCorreo(); $('coUrl').focus(); }; // conserva la clave: el script instalado sigue sirviendo
   $('coQuitar').onclick = () => {
     if (!confirm('¿Desconectar tu correo? Los movimientos ya agregados se mantienen. Para cortar el acceso del todo, elimina también el script en script.google.com.')) return;
-    Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '' }); save(); renderCorreo();
+    Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '', pendientes: [] }); save(); renderCorreo();
   };
 
   const alVolver = () => { if (!document.hidden && Date.now() - (state.correo.ultima || 0) > 5 * 60000) sincronizar(false); };

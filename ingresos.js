@@ -55,7 +55,7 @@ if (typeof document !== 'undefined') {
         <td>${corta(vence)}</td>
         <td class="desc">${esc(f.nombre)}</td>
         <td class="num pos">${money(t ? t.monto : f.monto)}</td>
-        <td>${t ? `<span class="badge ok">✓ Recibido el ${corta(t.fecha)}</span>${t.correoId ? '<span class="tag">del correo</span>' : '<span class="tag">sin correo</span>'}`
+        <td>${t ? `<span class="badge ok">✓ Recibido${t.fecha === vence ? '' : ` el ${corta(t.fecha)}`}</span>${t.correoId ? '<span class="tag">del correo</span>' : '<span class="tag">sin correo</span>'}`
           : vence <= hoy ? `<button class="primary" data-in="recibir" data-id="${esc(f.id)}" data-vence="${vence}">Lo recibí</button>` : '<span class="muted">Aún no toca</span>'}${t ? `<button class="icon" data-in="deshacer" data-id="${esc(t.id)}" title="Deshacer" aria-label="Deshacer">↺</button>` : ''}</td>
       </tr>`).join('');
     if (document.activeElement !== $('inPagadores')) $('inPagadores').value = state.correo.pagadores.join(', ');

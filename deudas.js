@@ -169,7 +169,7 @@ function creditosSinRegistrar(s, hoy) {
   })).map(([banco, c]) => ({ banco, fecha: c.fecha }));
 }
 
-if (typeof module !== 'undefined') module.exports = { aplicarDeudas, creditosSinRegistrar, avisoDePago, masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar };
+if (typeof module !== 'undefined') module.exports = { aplicarDeudas, creditosSinRegistrar, avisoDePago, masMeses, cuotasDe, cierreDe, recibosDe, estadoDeuda, pendienteEnMes, candidatos, vincularPagos, enlazar, desenlazar, nombreCoincide };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {

@@ -1,18 +1,22 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
  * Solo lee avisos del BCP, del BBVA y de Sip. A quien envíe la clave le devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos),
  * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. Entrega el PDF del estado de cuenta de Sip tal como llegó, sin abrirlo: sigue protegido con tu clave.
+ * También lee los avisos del BBVA que tu iPhone te reenvía a ti mismo con los asuntos de DEL_IPHONE, y devuelve su texto.
  * De los correos de suscripciones de FUENTES devuelve servicio, fecha y monto.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 6; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 7; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
 const DE_SIP = 'no-reply@servicioalcliente.sip.pe';
 const DE_CREDITO_BCP = 'estadodecuenta@notificacionesbcp.com.pe';
+/* Asuntos que usa el atajo del iPhone. Solo valen en correos enviados desde esta misma cuenta. */
+const DEL_IPHONE = /^(plin recibido|compra bbva|aviso (bbva|yape|interbank|sip))$/i;
 const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución OR recepción)) OR ' +
   '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)) OR ' +
   '(from:' + DE_SIP + ' subject:"estado de cuenta") OR (from:' + DE_CREDITO_BCP + ' subject:credito) OR ' +
-  '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire"))';
+  '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire") OR ' +
+  '(in:sent from:me subject:("plin recibido" OR "compra bbva" OR "aviso bbva" OR "aviso yape" OR "aviso interbank" OR "aviso sip")))';
 /* Correos que avisan un cobro o un vencimiento de suscripción. */
 const FUENTES = /@(?:[\w-]+\.)*(?:stripe|godaddy|capcut)\.com$/;
 
@@ -36,13 +40,21 @@ function leer(p) {
   const opciones = { q: CONSULTA + ' after:' + desde, maxResults: POR_PAGINA };
   if (p.pagina) opciones.pageToken = String(p.pagina);
   const lista = Gmail.Users.Messages.list('me', opciones);
-  const items = [], deudas = [], avisos = [];
+  const items = [], deudas = [], avisos = [], notis = [];
   let sinLeer = 0;
   (lista.messages || []).forEach(function (m) {
     const msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
     const cab = {};
     (msg.payload.headers || []).forEach(function (h) { cab[h.name.toLowerCase()] = h.value; });
     const de = (/<([^>]+)>/.exec(cab.from || '') || [null, cab.from || ''])[1].trim().toLowerCase();
+    if (DEL_IPHONE.test((cab.subject || '').trim())) {
+      /* La etiqueta SENT solo la tiene lo que salió de esta cuenta: nadie más puede inventar un ingreso. */
+      if ((msg.labelIds || []).indexOf('SENT') < 0) return;
+      /* La app interpreta el texto, así un banco nuevo no obliga a volver a pegar este script. */
+      const texto = aTexto(cuerpo(msg.payload)).slice(0, 400);
+      if (texto) notis.push({ id: m.id, asunto: cab.subject.trim().toLowerCase(), texto: texto, fecha: fechaDe('', Number(msg.internalDate)) });
+      return;
+    }
     if (FUENTES.test(de)) {
       interpretarSuscripcion(aTexto(cuerpo(msg.payload)), Number(msg.internalDate)).forEach(function (a, i) { a.id = m.id + '-' + i; avisos.push(a); });
       return;
@@ -56,7 +68,7 @@ function leer(p) {
     const op = interpretar(aTexto(cuerpo(msg.payload)), Number(msg.internalDate));
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
-  return { ok: true, version: VERSION, items: items, deudas: deudas, avisos: avisos, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+  return { ok: true, version: VERSION, items: items, deudas: deudas, avisos: avisos, notis: notis, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
 }
 
 /* Solo entrega el PDF de un correo de Sip; con cualquier otro correo responde que no hay. */

@@ -1,5 +1,5 @@
 'use strict';
-/* Mis Finanzas: todo se guarda en localStorage de este navegador. correo.js es lo único que usa la red. */
+/* Mis Finanzas: los datos se guardan en el Drive de quien entra (nube.js) o, sin ingreso con Google, en este navegador. */
 
 const STORE_KEY = 'mis-finanzas-v1';
 const DEFAULT_CATS = {
@@ -37,6 +37,7 @@ let state = DEMO ? demoState() : load();
 let month = todayISO().slice(0, 7);
 
 function load() {
+  if (window.nube) return normalize({}); // los datos llegan al entrar con Google
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (s && Array.isArray(s.tx)) return normalize(s);
@@ -45,6 +46,7 @@ function load() {
 }
 function normalize(s) {
   return {
+    ...s, // conserva lo que haya guardado una versión más nueva de la app
     version: 1,
     tx: Array.isArray(s.tx) ? s.tx : [],
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
@@ -63,7 +65,10 @@ function normalizeCorreo(c) {
   const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
   return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], pendientes: [], lectura: null, script: 1, pagadores: [], ingresosDesde: '2026-12-01', reglas: {}, cuentas: {}, ...c };
 }
-function save() { if (!DEMO) localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save() {
+  if (DEMO) return;
+  if (window.nube) nube.guardar(); else localStorage.setItem(STORE_KEY, JSON.stringify(state));
+}
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -254,6 +259,7 @@ function render() {
   window.ingresosVincular?.();
   renderSummary(); renderTx(); renderFijos();
   window.renderDeudas?.();
+  window.renderSip?.();
   window.renderIngresos?.();
   window.renderCobrar?.();
   window.renderSuscripciones?.();
@@ -567,9 +573,9 @@ $('csvExport').onclick = () => {
   download(`movimientos-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('wipe').onclick = () => {
-  if (!confirm('Esto borra TODOS tus datos de este navegador. ¿Exportaste un respaldo?')) return;
+  if (!confirm('Esto borra TODOS tus datos de la app' + (window.nube ? ', en todos tus equipos' : '') + '. ¿Exportaste un respaldo?')) return;
   if (prompt('Escribe BORRAR para confirmar') !== 'BORRAR') return;
-  localStorage.removeItem(STORE_KEY); state = load(); render(); toast('Datos borrados');
+  localStorage.removeItem(STORE_KEY); state = normalize({}); save(); render(); toast('Datos borrados');
 };
 
 if (DEMO) $('demoBanner').hidden = false;

@@ -6,7 +6,8 @@ Web estática para llevar el control de ingresos, gastos por categoría y gastos
 
 Este repositorio solo contiene **código**. Ningún dato financiero vive aquí.
 
-- Los movimientos se guardan en el `localStorage` del navegador donde usas la app. No hay servidor propio, ni base de datos, ni analítica.
+- Con el ingreso de Google activo, los datos viven en la carpeta privada de la app en tu Google Drive (permiso `drive.appdata`, que no deja ver otros archivos). Sin él, se guardan en el `localStorage` del navegador.
+- No hay servidor propio, ni base de datos, ni analítica.
 - El respaldo se exporta como archivo cifrado (AES-GCM 256, clave derivada con PBKDF2-SHA256, 250 000 iteraciones). Sin la contraseña no se puede leer.
 - La página lleva `noindex` para que los buscadores no la listen.
 
@@ -24,6 +25,15 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Deudas: préstamos en cuotas y tarjetas de crédito, con lo que falta pagar y cuándo vence.
 - Suscripciones: próximos cobros, pruebas por terminar y aviso si una cancelada vuelve a cobrar.
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
+
+## Ingreso con Google
+
+`nube.js` pide a Google un permiso temporal en el navegador y lee o guarda un solo archivo en tu Drive. La página no contiene datos, y con el público *Personal* Google rechaza cualquier otra cuenta.
+
+- **Activarlo:** crea en Google Cloud un ID de cliente OAuth de tipo *Aplicación web*, con origen autorizado `https://<usuario>.github.io`, habilita la API de Drive y pon el ID en `GOOGLE_CLIENTE`. El ID es público. Al crear el proyecto elige el público *Personal*: Google solo deja entrar a la cuenta que lo creó, sin verificación ni vencimiento a los 7 días. Esa elección no se puede cambiar después.
+- **Varios equipos:** cada cambio se une con lo que haya en Drive. Si dos equipos cambian el mismo dato, queda el último en guardar.
+- **Sin conexión o con el permiso vencido:** los cambios pendientes quedan cifrados (AES-GCM 256) en el navegador. La clave está en el archivo de Drive, así que sin entrar no se pueden leer.
+- **Primer ingreso:** ofrece pasar a Drive lo que el navegador tenía guardado y lo borra de ahí después de comprobar la copia.
 
 ## Movimientos desde el correo (opcional)
 
@@ -55,7 +65,7 @@ Pruebas: `node --test tests/*.test.js`
 
 ### Estado de cuenta Sip
 
-`sip.js` lee el PDF mensual de la tarjeta de crédito Sip dentro del navegador, con [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 (Apache 2.0, copia en `lib/pdfjs`). El archivo y la clave no se guardan ni se envían.
+`sip.js` lee el PDF mensual de la tarjeta de crédito Sip dentro del navegador, con [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 (Apache 2.0, copia en `lib/pdfjs`). Con el correo conectado, el script trae el PDF tal como llegó, protegido con tu clave. Con el ingreso de Google activo, la clave se escribe una sola vez y queda en tu Drive privado; sin él, no se guarda.
 
 - Agrega las compras una sola vez, aunque cargues el mismo PDF de nuevo, y pone el recibo en Deudas.
 - El pago de un recibo cargado no suma como gasto, porque sus compras ya suman.
@@ -78,7 +88,7 @@ Pruebas: `node --test tests/*.test.js`
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

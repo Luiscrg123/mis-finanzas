@@ -106,3 +106,11 @@ test('resume los movimientos que vinieron del correo por cuenta', () => {
   assert.deepStrictEqual(r, { total: 3, desde: '2026-01-05', hasta: '2026-03-02', cuentas: [['BCP 1234', 2], ['BBVA', 1]] });
   assert.strictEqual(resumenCorreo([]).total, 0);
 });
+test('el script solo entrega el PDF de un correo de Sip', () => {
+  const correos = { sip: ['Sip <no-reply@servicioalcliente.sip.pe>', 'Estado.pdf'], otro: ['Sip <no-reply@otro.pe>', 'Estado.pdf'], sinpdf: ['no-reply@servicioalcliente.sip.pe', 'logo.png'] };
+  gs.Utilities = { base64Encode: x => 'b64:' + x, base64DecodeWebSafe: x => 'bytes:' + x };
+  gs.Gmail = { Users: { Messages: { get: (_, id) => ({ payload: { headers: [{ name: 'From', value: correos[id][0] }], parts: [{ filename: correos[id][1], body: { attachmentId: 'a' } }] } }),
+    Attachments: { get: () => ({ data: 'XYZ' }) } } } };
+  assert.deepStrictEqual({ ...gs.pdfDeSip('sip') }, { ok: true, pdf: 'b64:bytes:XYZ' });
+  for (const id of ['otro', 'sinpdf', '../x']) assert.strictEqual(gs.pdfDeSip(id).ok, false);
+});

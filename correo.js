@@ -268,6 +268,13 @@ if (typeof document !== 'undefined') {
     return r;
   }
 
+  /* PDF de un estado de cuenta de Sip, tal como llegó: protegido con la clave del banco. */
+  window.correoPdf = async id => {
+    const r = await pedir({ clave: state.correo.clave, pdf: id });
+    if (!r.pdf) throw new Error('script'); // un script anterior no conoce este pedido
+    return Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0));
+  };
+
   /* Google permite leer unos 300 correos por minuto; al llegar al límite se espera y se sigue en la misma página. */
   async function pedirConPausas(cuerpo) {
     for (let intento = 1; ; intento++) {
@@ -318,6 +325,7 @@ if (typeof document !== 'undefined') {
       save(); render();
       const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, r.cobrados && `${r.cobrados} ${r.cobrados === 1 ? 'pago' : 'pagos'} de lo que te deben`, deudas].filter(Boolean).join(', ');
       if (manual || hay) toast(hay ? hay + ' desde tu correo' : 'Todo al día');
+      window.sipTraer?.();
     } catch (err) {
       if (!igual()) return;
       state.correo.nota = notaDeError(err);
@@ -400,10 +408,11 @@ if (typeof document !== 'undefined') {
   $('coCambiar').onclick = () => { state.correo.url = ''; state.correo.nota = ''; save(); renderCorreo(); $('coUrl').focus(); }; // conserva la clave: el script instalado sigue sirviendo
   $('coQuitar').onclick = () => {
     if (!confirm('¿Desconectar tu correo? Los movimientos ya agregados se mantienen. Para cortar el acceso del todo, elimina también el script en script.google.com.')) return;
-    Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '', pendientes: [], lectura: null }); save(); renderCorreo();
+    Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '', pendientes: [], lectura: null, dni: '' }); save(); renderCorreo();
   };
 
   const alVolver = () => { if (!document.hidden && Date.now() - (state.correo.ultima || 0) > 5 * 60000) sincronizar(false); };
   document.addEventListener('visibilitychange', alVolver);
+  window.correoAlVolver = alVolver;
   renderCorreo(); alVolver();
 }

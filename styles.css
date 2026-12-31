@@ -153,6 +153,14 @@ td.desc { white-space: normal; }
 #suViejas { margin-top: 14px; }
 .prox-pago { display: block; margin-top: 4px; }
 
+/* Por cobrar */
+.cobros { margin: 12px 0 0; align-items: start; } .cobro-alta { margin: 20px 0 6px; }
+.sus-item .deuda-monto { margin: 6px 0 8px; } .cobro-historial { margin-top: 12px; } .cobro-historial summary, #cbPagadas > summary { cursor: pointer; color: var(--muted); font-size: 14px; } #cbPagadas { margin-top: 14px; }
+.cobro-linea { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px !important; }
+@media (max-width: 400px) { .cobros { grid-template-columns: 1fr; } }
+#cbResumen .top-amt { color: var(--pos); } .cobros .avance { margin-bottom: 6px; }
+.cobros .tag, .cobros .legend .val { white-space: nowrap; } .cobros .legend li { gap: 6px; }
+
 /* Cuentas */
 .cuenta-total { font-size: 32px; margin: 0; }
 .cuenta-movs li > span:first-child { min-width: 0; overflow-wrap: anywhere; }

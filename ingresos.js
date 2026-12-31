@@ -18,7 +18,7 @@ const cobroDe = (f, vence, tx) => tx.find(t => t.ingresoId === f.id && t.ingreso
 function vincularCobros(s, coincide) {
   let n = 0;
   for (const t of s.tx) {
-    if (t.tipo !== 'ingreso' || !t.correoId || !t.comercio || t.ingresoId || t.ingresoNo) continue;
+    if (t.tipo !== 'ingreso' || !t.correoId || !t.comercio || t.ingresoId || t.ingresoNo || t.cobroId) continue;
     let mejor = null;
     for (const f of s.ingresos) {
       if (!coincide(f, t.comercio)) continue;

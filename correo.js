@@ -53,6 +53,9 @@ function esPagador(nombre, remitente) {
   /* El BBVA abrevia: "EVA ROJAS" o "EVA LUCIA ROJAS PA" son "Eva Lucía Rojas Paz". */
   return r.filter(x => n.includes(x)).length >= 2 && r.every(x => n.some(p => p.startsWith(x)));
 }
+/* Para descontar solo de Por cobrar hace falta nombre y apellido: "Eva" sería cualquier Eva. */
+const seReconoce = nombre => trozos(nombre).filter(p => !TITULOS.has(p)).length >= 2;
+const quienPaga = typeof module !== 'undefined' ? require('./cobrar.js').cuentaQuePaga : cuentaQuePaga;
 const pagadoresDe = s => [...(s.correo.pagadores || []), ...(s.ingresos || []).map(f => f.nombre)];
 
 function categoriaIngreso(desc, reglas, cats) {
@@ -116,25 +119,32 @@ function notaDeError(err) {
 /* Agrega los avisos a s sin duplicar. Devuelve un resumen. */
 function aplicarAvisos(s, items, nuevoId) {
   const c = s.correo;
-  const r = { nuevos: 0, enlazados: 0, propios: 0, otros: 0, anulados: 0, enDolares: 0 };
+  const r = { nuevos: 0, enlazados: 0, propios: 0, otros: 0, anulados: 0, enDolares: 0, cobrados: 0 };
   const vistos = new Set([...c.ignorados, ...s.tx.map(t => t.correoId).filter(Boolean)]);
   const dias = (a, b) => (Date.parse(a) - Date.parse(b)) / DIA;
   const orden = x => x.fecha + (x.tipo === 'gasto' ? 0 : 1);
   for (const x of items.filter(itemValido).sort((a, b) => orden(a).localeCompare(orden(b)))) {
     if (vistos.has(x.id)) continue;
     if (x.tipo === 'ingreso' ? envioPropio(x.comercio, c.nombre) : esPropio(x.comercio, c.nombre)) { r.propios++; continue; }
-    if (x.tipo === 'ingreso' && (x.fecha < (c.ingresosDesde || '') || !pagadoresDe(s).some(p => esPagador(p, x.comercio)))) { r.otros++; continue; }
+    const monto = Math.round(x.monto * (x.moneda === 'USD' ? c.tc : 1) * 100) / 100;
+    const cobro = x.tipo === 'ingreso' ? quienPaga(s, x.comercio, x.fecha, monto, (n, de) => seReconoce(n) && esPagador(n, de)) : undefined;
+    if (x.tipo === 'ingreso' && !cobro && (x.fecha < (c.ingresosDesde || '') || !pagadoresDe(s).some(p => esPagador(p, x.comercio)))) { r.otros++; continue; }
     if (x.moneda === 'USD' && !(c.tc > 0)) { r.enDolares++; continue; }
     vistos.add(x.id);
-    const monto = Math.round(x.monto * (x.moneda === 'USD' ? c.tc : 1) * 100) / 100;
     const nombre = nombreComercio(x.comercio);
     if (x.tipo === 'ingreso') {
-      const previo = s.tx.find(t => !t.correoId && t.tipo === 'ingreso' && t.monto === monto
-        && Math.abs(dias(t.fecha, x.fecha)) <= (t.ingresoId ? 3 : 1)); // un cobro fijo se marca con la fecha en que tocaba
-      if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
+      const deOtro = t => { const q = t.cobroId && (s.cobrar || []).find(q => q.id === t.cobroId); return q && !esPagador(q.nombre, x.comercio); };
+      const previo = s.tx.find(t => !t.correoId && t.tipo === 'ingreso' && t.monto === monto && !deOtro(t)
+        && Math.abs(dias(t.fecha, x.fecha)) <= (t.ingresoId || t.cobroId ? 3 : 1)); // un cobro fijo se marca con la fecha en que tocaba
+      if (previo) {
+        previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++;
+        if (cobro && !previo.cobroId && !previo.ingresoId) { previo.cobroId = cobro.id; r.cobrados++; }
+        continue;
+      }
       const desc = (/^BBVA/.test(x.cuenta) ? 'Plin de ' : 'Yape de ') + nombre;
-      s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: categoriaIngreso(desc, c.reglas, s.cats.ingreso), desc,
-        medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: desc, auto: true });
+      s.tx.push({ id: nuevoId(), tipo: 'ingreso', fecha: x.fecha, monto, categoria: categoriaIngreso(desc, cobro ? { [desc]: cobro.categoria, ...c.reglas } : c.reglas, s.cats.ingreso), desc,
+        medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: desc, auto: true, ...(cobro && { cobroId: cobro.id }) });
+      if (cobro) r.cobrados++;
       r.nuevos++; continue;
     }
     if (x.tipo === 'devolucion') {
@@ -250,7 +260,7 @@ if (typeof document !== 'undefined') {
       state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios, otros: r.otros };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
-      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, deudas].filter(Boolean).join(', ');
+      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, r.cobrados && `${r.cobrados} ${r.cobrados === 1 ? 'pago' : 'pagos'} de lo que te deben`, deudas].filter(Boolean).join(', ');
       if (manual || hay) toast(hay ? hay + ' desde tu correo' : 'Todo al día');
     } catch (err) {
       if (!igual()) return;

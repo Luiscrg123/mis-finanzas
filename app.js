@@ -180,8 +180,8 @@ function editTx(id) {
 }
 function deleteTx(id) {
   if (!confirm('¿Eliminar este movimiento?')) return;
-  window.correoAlBorrar?.(state.tx.find(x => x.id === id));
-  state.tx = state.tx.filter(x => x.id !== id); save(); if (DEMO) $('demoBanner').hidden = false;
+  window.correoAlBorrar?.([...state.tx, ...state.ajenos].find(x => x.id === id));
+  state.tx = state.tx.filter(x => x.id !== id); state.ajenos = state.ajenos.filter(x => x.id !== id); save(); if (DEMO) $('demoBanner').hidden = false;
 render();
 }
 
@@ -237,6 +237,12 @@ document.addEventListener('click', e => {
 
 /* ---------- Render ---------- */
 function monthTx(m = month) { return state.tx.filter(t => ym(t.fecha) === m); }
+/* Yapeos y Plin de personas fuera de la lista de Ingresos: cambio de efectivo, su parte de una cuenta. Se ven y suben el saldo, pero no son ingreso. */
+function recibidos() {
+  const enTx = new Set(state.tx.flatMap(t => [t.correoId, t.yapeId]).filter(Boolean));
+  return state.ajenos.filter(a => a.correoId && !a.propio && a.monto > 0 && !enTx.has(a.correoId) && !enTx.has(a.yapeId))
+    .map(a => ({ ...a, tipo: 'recibido', categoria: 'Dinero recibido', medio: 'Yape/Plin' }));
+}
 function sum(arr) { return arr.reduce((a, t) => a + t.monto, 0); }
 function lastMonths(n) {
   const [y, m] = month.split('-').map(Number);
@@ -489,17 +495,17 @@ function chip(cat) {
 
 function renderTx() {
   const q = $('txSearch').value.trim().toLowerCase();
-  const tx = monthTx()
+  const tx = [...monthTx(), ...recibidos().filter(t => ym(t.fecha) === month)]
     .filter(t => !q || [t.desc, t.categoria, t.medio, window.correoCuenta?.(t)].join(' ').toLowerCase().includes(q))
     .sort(masReciente);
   $('txBody').innerHTML = tx.map(t => `
     <tr>
       <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}${horaCorta(t) ? `<br><small class="muted">${horaCorta(t)}</small>` : ''}</td>
-      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.cobroId ? '<span class="tag">te debía</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
+      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.cobroId ? '<span class="tag">te debía</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : t.tipo === 'recibido' ? '<span class="tag">no es ingreso</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
       <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta || t.cuentaId ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
-      <td class="num ${t.tipo === 'ingreso' ? 'pos' : t.tipo === 'pago' ? 'muted' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>
-      <td class="num"><button class="icon" data-act="editTx" data-id="${t.id}" title="Editar">✎</button><button class="icon" data-act="deleteTx" data-id="${t.id}" title="Eliminar">✕</button></td>
+      <td class="num ${t.tipo === 'ingreso' ? 'pos' : ['pago', 'recibido'].includes(t.tipo) ? 'muted' : 'neg'}">${['ingreso', 'recibido'].includes(t.tipo) ? '+' : '−'}${money(t.monto)}</td>
+      <td class="num">${t.tipo === 'recibido' ? '' : `<button class="icon" data-act="editTx" data-id="${t.id}" title="Editar">✎</button>`}<button class="icon" data-act="deleteTx" data-id="${t.id}" title="Eliminar">✕</button></td>
     </tr>`).join('');
   $('txEmpty').hidden = tx.length > 0;
 }
@@ -568,8 +574,8 @@ $('bkImport').onchange = async e => {
 $('csvExport').onclick = () => {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo', 'Hora']]
-    .concat([...state.tx].sort((a, b) => masReciente(b, a))
-      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'ingreso' ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '', horaDe(t)]));
+    .concat([...state.tx, ...recibidos()].sort((a, b) => masReciente(b, a))
+      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (['ingreso', 'recibido'].includes(t.tipo) ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '', horaDe(t)]));
   download(`movimientos-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('wipe').onclick = () => {

@@ -94,3 +94,12 @@ test('si falta el monto lo pide, y deja de pedirlo cuando el pago ya entró', ()
   assert.strictEqual(porCompletar(b, constancia('Pk Tienda • 5 mar. 2026 | 9:57 p.m.').sinMonto).length, 0);
   assert.strictEqual(porCompletar(b, constancia('Ana Maria Perez Soto • 5 mar. 2026 | 9:57 p.m.').sinMonto).length, 0); // traslado propio
 });
+const { ultimaParaLector } = require('../correo.js');
+test('un formato nuevo relee lo reciente, y todo solo si nunca se terminó de leer', () => {
+  const corte = Date.parse('2026-12-31'), del = [{ correoId: 'e1' }];
+  assert.strictEqual(ultimaParaLector({ ultima: corte + 5, lector: 2 }, del), corte);
+  assert.strictEqual(ultimaParaLector({ ultima: corte - 5, lector: 2 }, del), corte - 5);
+  assert.strictEqual(ultimaParaLector({ ultima: 0, lector: 3 }, del), corte);
+  assert.strictEqual(ultimaParaLector({ ultima: 0, lector: 3 }, []), 0);
+  assert.strictEqual(ultimaParaLector({ ultima: 0 }, del), 0);
+});

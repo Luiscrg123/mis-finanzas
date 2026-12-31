@@ -5,6 +5,7 @@
  * traslados propios y pagos de personas fuera de la lista. { id, fecha, monto (con signo), cuenta o cuentaId, desc, propio?, par? } */
 
 /* ---- Funciones puras ---- */
+const porHora = typeof module !== 'undefined' ? require('./hora.js').masReciente : masReciente;
 const enCentimos = n => Math.round(n * 100) / 100;
 const claveDe = t => t.cuenta || (t.medio === 'Efectivo' ? 'Efectivo' : '');
 const cuentaDeMov = (s, t) => s.cuentas.find(c => c.id === t.cuentaId) || s.cuentas.find(c => c.claves.includes(claveDe(t)));
@@ -20,7 +21,7 @@ const incluido = (c, m) => m.fecha < c.fecha || c.vistos.includes(m.id) || (!!m.
 /* { saldo, lista }. La lista va desde el día en que se puso el saldo; cuenta = false si el saldo ya lo incluía. */
 function estadoCuenta(s, c, hoy) {
   const lista = movimientosDeDinero(s).filter(m => m.fecha >= c.fecha && m.fecha <= hoy && cuentaDeMov(s, m.t) === c)
-    .map(m => ({ ...m, cuenta: !incluido(c, m) })).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    .map(m => ({ ...m, cuenta: !incluido(c, m) })).sort((a, b) => porHora(a.t, b.t));
   return { lista, saldo: enCentimos(lista.reduce((a, m) => a + (m.cuenta ? m.monto : 0), c.saldo)) };
 }
 
@@ -28,7 +29,7 @@ function estadoCuenta(s, c, hoy) {
 function sinCuenta(s, hoy) {
   if (!s.cuentas.length) return [];
   const primera = s.cuentas.reduce((a, c) => c.fecha < a.fecha ? c : a);
-  return movimientosDeDinero(s).filter(m => m.fecha <= hoy && !incluido(primera, m) && !cuentaDeMov(s, m.t)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return movimientosDeDinero(s).filter(m => m.fecha <= hoy && !incluido(primera, m) && !cuentaDeMov(s, m.t)).sort((a, b) => porHora(a.t, b.t));
 }
 
 /* Traslados entre cuentas propias de los que solo avisó un banco: falta saber la otra cuenta. */
@@ -134,13 +135,13 @@ if (typeof document !== 'undefined') {
         <p class="deuda-monto${saldo < 0 ? ' neg' : ''}">${money(saldo)}</p>
         <details data-cuenta="${esc(c.id)}"${abiertas.has(c.id) ? ' open' : ''}><summary>${n ? `${n} ${n === 1 ? 'movimiento' : 'movimientos'} desde el ${dia(c.fecha)}` : `Sin cambios desde el ${dia(c.fecha)}`}</summary>
           <ul class="legend cuenta-movs"><li>Saldo que pusiste el ${dia(c.fecha)}<span class="val">${money(c.saldo)}</span></li>
-          ${lista.map(m => `<li class="${m.cuenta ? '' : 'muted'}"><span>${dia(m.fecha)} · ${esc(m.desc)}${m.cuenta ? '' : ' <span class="tag">ya estaba en tu saldo</span>'}</span>${signo(m.monto)}<button class="icon" data-cu="${m.cuenta ? 'excluir' : 'contar'}" data-id="${esc(c.id)}" data-mov="${esc(m.id)}" title="${m.cuenta ? 'Ya estaba en mi saldo' : 'Contarlo'}" aria-label="${m.cuenta ? 'Ya estaba en mi saldo' : 'Contarlo'}">${m.cuenta ? '✕' : '↺'}</button></li>`).join('')}</ul>${n ? '<p class="kpi-note">Toca ✕ si un movimiento ya estaba en el saldo que pusiste. No se borra.</p>' : ''}</details>
+          ${lista.map(m => `<li class="${m.cuenta ? '' : 'muted'}"><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}${m.cuenta ? '' : ' <span class="tag">ya estaba en tu saldo</span>'}</span>${signo(m.monto)}<button class="icon" data-cu="${m.cuenta ? 'excluir' : 'contar'}" data-id="${esc(c.id)}" data-mov="${esc(m.id)}" title="${m.cuenta ? 'Ya estaba en mi saldo' : 'Contarlo'}" aria-label="${m.cuenta ? 'Ya estaba en mi saldo' : 'Contarlo'}">${m.cuenta ? '✕' : '↺'}</button></li>`).join('')}</ul>${n ? '<p class="kpi-note">Toca ✕ si un movimiento ya estaba en el saldo que pusiste. No se borra.</p>' : ''}</details>
       </div>`;
     }).join('');
     $('cuSueltos').hidden = !sueltos.length && !traslados.length;
     $('cuSueltosLista').innerHTML = [
-      ...traslados.map(m => `<li><span>${dia(m.fecha)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cutraslado="${esc(m.id)}" aria-label="Otra cuenta">${opciones(m.monto < 0 ? '¿A cuál llegó?' : '¿De cuál salió?', '', cuentaDeMov(state, m)?.id)}</select></li>`),
-      ...sueltos.map(m => `<li><span>${dia(m.fecha)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cumov="${esc(m.id)}" aria-label="Cuenta">${opciones('¿Qué cuenta?')}</select></li>`)].join('');
+      ...traslados.map(m => `<li><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cutraslado="${esc(m.id)}" aria-label="Otra cuenta">${opciones(m.monto < 0 ? '¿A cuál llegó?' : '¿De cuál salió?', '', cuentaDeMov(state, m)?.id)}</select></li>`),
+      ...sueltos.map(m => `<li><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cumov="${esc(m.id)}" aria-label="Cuenta">${opciones('¿Qué cuenta?')}</select></li>`)].join('');
     const faltan = BANCOS.filter(b => !state.cuentas.some(c => c.nombre.toLowerCase().startsWith(b.toLowerCase())));
     $('cuSugeridas').innerHTML = faltan.map(b => `<button type="button" data-cu="nueva" data-nombre="${b}">+ ${b}</button>`).join('');
     for (const id of ['cuDe', 'cuA']) { const v = $(id).value; $(id).innerHTML = opciones('Elige', v); }

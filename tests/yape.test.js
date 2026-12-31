@@ -1,0 +1,72 @@
+'use strict';
+/* Todos los datos de estas pruebas son inventados. */
+const test = require('node:test');
+const assert = require('node:assert');
+const { leerNotificaciones, aplicarAvisos, parejaYape, unirYape, esPropio, envioPropio } = require('../correo.js');
+const { anotarAjenos, estadoCuenta } = require('../cuentas.js');
+
+let n = 0; const id = () => 't' + ++n;
+const estado = () => ({ tx: [], ajenos: [], cobrar: [], ingresos: [], cuentas: [{ id: 'c', nombre: 'BCP', claves: ['BCP', 'BCP 1234'], saldo: 500, fecha: '2026-03-01', vistos: [] }],
+  cats: { gasto: ['Alimentación', 'Transporte', 'Otros'], ingreso: ['Otros ingresos'] },
+  correo: { nombre: 'Ana Maria Perez Soto', reglas: {}, ignorados: [], tc: 0, pagadores: ['Eva Rojas'] } });
+const lee = (texto, fecha = '2026-03-06') => leerNotificaciones([{ id: 'm', asunto: 'aviso yape', texto: texto.replace(/\s+/g, ' '), fecha }]);
+const cabeza = '2:53 1 Buscar en Yape Descúbrelo aquí Mostrar saldo Ocultar movimientos ';
+const FILAS = cabeza + `BCP - Rojas Paz Eva Luc... S/ 80.00 Hoy 12:07 am Leo Gil* - S/ 40.00 Ayer 10:11 pm Pk Tienda - S/ 16.50 Ayer 9:57 pm
+  Rosa Lun* - S/ 30.00 Ayer 9:41 pm Apparka - S/ 1.50 Ayer 9:32 pm Plin - Ana Maria Perez Soto - S/ 1.00 Aver 2-5 Escanear QR Yapear`;
+const correo = (i, comercio, monto, mas) => ({ id: 'e' + i, tipo: 'gasto', medio: 'Débito', cuenta: 'BCP 1234', moneda: 'PEN', comercio, monto, fecha: '2026-03-05', ...mas });
+const aplicar = (s, items) => { const r = aplicarAvisos(s, items, id);
+  anotarAjenos(s, items, x => (x.tipo === 'ingreso' ? envioPropio : esPropio)(x.comercio, s.correo.nombre), parejaYape, unirYape); return r; };
+const saldo = s => estadoCuenta(s, s.cuentas[0], '2026-03-06').saldo;
+
+test('lee la lista fila por fila o por columnas', () => {
+  const { items, sinLeer } = lee(FILAS);
+  assert.deepStrictEqual(items.map(x => [x.tipo, x.comercio, x.monto, x.fecha]), [['ingreso', 'Rojas Paz Eva Luc', 80, '2026-03-06'], ['gasto', 'Leo Gil', 40, '2026-03-05'],
+    ['gasto', 'Pk Tienda', 16.5, '2026-03-05'], ['gasto', 'Rosa Lun', 30, '2026-03-05'], ['gasto', 'Apparka', 1.5, '2026-03-05']]);
+  assert.strictEqual(sinLeer, 0); assert.ok(FILAS.replace(/\s+/g, ' ').length < 400); // tope del script
+  const col = lee(cabeza + 'BCP - Rojas Paz Eva Luc... Hoy 12:07 am Leo Gil* Ayer 10:11 pm Plin - Ana S/ 80.00 - S/ 40.00 - S/ 1.00').items;
+  assert.deepStrictEqual(col, items.slice(0, 2));
+  assert.deepStrictEqual(lee(cabeza + 'Leo Gil* Ayer 10:11 p. m. —S/ 1,040.00 Eva 28 dic. 2025, 1:05 am - S/ 2.00 Gil 30 dic 1:05 am - S/ 2.00').items.map(x => [x.monto, x.fecha]), [[1040, '2026-03-05'], [2, '2025-12-28'], [2, '2025-12-30']]);
+});
+test('si las piezas no calzan, no adivina', () => {
+  assert.deepStrictEqual(lee(cabeza + 'Leo - S/ 40.00 Rosa - S/ 30.00 Ayer 9:41 pm'), { items: [], sinLeer: 1 });
+  assert.deepStrictEqual(lee(cabeza + 'Leo Hoy 1:00 am Rosa Hoy 2:00 am Gil Hoy 3:00 am - S/ 40.00'), { items: [], sinLeer: 1 });
+  assert.strictEqual(lee('Buscar en Yape Ayer 9:41 pm - S/ 30.00 Rosa - S/ 5.00 Ayer 9:00 pm').items[0].comercio, 'Rosa'); // fila cortada arriba
+  assert.strictEqual(lee('Enviado desde mi iPhone').sinLeer, 0);
+});
+const LISTA = FILAS.replace('Aver 2-5', 'Ayer 2:58 pm');
+const CORREOS = [correo(1, 'PK TIENDA', 16.5), correo(2, 'IZI*APPARKA OPE*001', 1.5), correo(3, 'PLIN-Ana Maria Perez S', 1)];
+test('no duplica con el correo ni con lo anotado a mano, en cualquier orden', () => {
+  for (const orden of [[CORREOS, 'y'], ['y', CORREOS], [CORREOS.concat('y')], ['y', CORREOS, 'y', CORREOS]]) {
+    const s = estado(); s.tx.push({ id: 'mano', tipo: 'gasto', fecha: '2026-03-06', monto: 40, desc: 'Cena', medio: 'Yape/Plin' });
+    for (const o of orden) aplicar(s, [o].flat().flatMap(x => x === 'y' ? lee(LISTA).items : [x]));
+    assert.deepStrictEqual(s.tx.map(t => t.monto).sort((a, b) => a - b), [1.5, 16.5, 30, 40, 80]);
+    assert.strictEqual(s.ajenos.length, 1);
+    assert.strictEqual(saldo(s), 500 + 80 - 40 - 16.5 - 30 - 1.5 - 1);
+  }
+});
+test('un pago a mano ya unido al correo con otra fecha tampoco se repite', () => {
+  const s = estado(); s.tx.push({ id: 'mano', tipo: 'gasto', fecha: '2026-03-06', monto: 16.5, desc: 'Cena', medio: 'Yape/Plin' });
+  aplicar(s, CORREOS); aplicar(s, lee(LISTA).items);
+  assert.strictEqual(s.tx.filter(t => t.monto === 16.5).length, 1);
+});
+test('mismo monto y día: a persona es otro pago, y dos iguales son dos', () => {
+  const s = estado(); aplicar(s, [correo(1, 'PK TIENDA', 40)]); aplicar(s, lee(cabeza + 'Leo Gil* - S/ 40.00 Ayer 10:11 pm').items);
+  assert.strictEqual(s.tx.length, 2);
+  const d = estado(), dos = cabeza + 'Bus - S/ 2.00 Ayer 8:00 am Bus - S/ 2.00 Ayer 8:00 am';
+  aplicar(d, lee(dos).items); aplicar(d, lee(dos).items); assert.strictEqual(d.tx.length, 2);
+});
+test('lo que recibe de alguien fuera de la lista mueve el saldo una sola vez', () => {
+  for (const alReves of [false, true]) {
+    const s = estado(), y = lee(cabeza + 'Gil Mora Leo S/ 25.00 Ayer 8:00 am').items, e = [correo(9, 'Gil Mora Leo', 25, { tipo: 'ingreso', medio: 'Yape/Plin', cuenta: 'BCP' })];
+    (alReves ? [e, y] : [y, e]).forEach(x => aplicar(s, x));
+    assert.deepStrictEqual([s.tx.length, s.ajenos.length, saldo(s)], [0, 1, 525]);
+    s.correo.pagadores.push('Leo Gil'); aplicar(s, [...y, ...e]);
+    assert.deepStrictEqual([s.tx.length, saldo(s)], [1, 525]);
+  }
+});
+test('tolera lo que la captura lee mal sin repetir el movimiento', () => {
+  const bien = lee(cabeza + 'BCP - Rojas Paz Eva S/ 80.00 Hoy 12:07 am Leo Gil* - S/ 40.00 Ayer 10:11 pm').items;
+  const mal = lee('2:53 Ocultar movimientos A BCP - Rojas Paz Eva S/ 80.00 Hoy 12:07 am . . * Leo Gil - S/ 40.00 Ayer 10:11 pm Do MITO').items;
+  assert.deepStrictEqual(mal, bien); assert.ok(bien[1].persona);
+  const sin = lee(cabeza + 'Leo Gil - S/ 40.00 Ayer 10:11 pm').items; assert.strictEqual(sin[0].id, bien[1].id);
+});

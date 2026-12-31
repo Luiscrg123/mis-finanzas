@@ -52,12 +52,7 @@ function sinRepetir(s) {
     queda.recibos = fusionar([], queda.recibos, d.recibos);
     queda.comprasAnotadas ||= d.comprasAnotadas;
   }
-  const porCorreo = new Map();
-  for (const t of s.tx) {
-    if (cambio[t.deudaId]) t.deudaId = cambio[t.deudaId];
-    const otro = t.correoId && porCorreo.get(t.correoId);
-    if (t.correoId && (!otro || (t.deudaId && !otro.deudaId))) porCorreo.set(t.correoId, t);
-  }
+  for (const t of s.tx) if (cambio[t.deudaId]) t.deudaId = cambio[t.deudaId];
   /* La misma cuenta puesta en dos equipos sumaría dos veces su saldo: queda la que ya estaba en Drive. */
   const porNombre = new Map(), otraCuenta = {};
   const cuentas = (s.cuentas || []).filter(c => {
@@ -66,7 +61,28 @@ function sinRepetir(s) {
     otraCuenta[c.id] = queda.id; return false;
   });
   for (const t of [...s.tx, ...(s.ajenos || [])]) if (otraCuenta[t.cuentaId]) t.cuentaId = otraCuenta[t.cuentaId];
-  return { ...s, deudas, cuentas, tx: s.tx.filter(t => !t.correoId || porCorreo.get(t.correoId) === t) };
+  const tx = unirPorAviso(s.tx), ajenos = unirPorAviso(s.ajenos || []);
+  for (const a of ajenos.lista) if (ajenos.cambio[a.par]) a.par = ajenos.cambio[a.par];
+  return { ...s, deudas, cuentas, tx: tx.lista, ...(s.ajenos && { ajenos: ajenos.lista }) };
+}
+
+/* Un movimiento se reconoce por el aviso del banco (correoId) o por el de la lista de Yape (yapeId, o correoId si llegó solo).
+ * Dos que comparten alguno son el mismo: queda uno, de preferencia el enlazado a una deuda, con ambos avisos. */
+function unirPorAviso(lista) {
+  const avisos = t => [t.correoId, t.yapeId].filter(Boolean), por = new Map(), fuera = new Set(), cambio = {};
+  for (const t of [...lista].sort((a, b) => !!b.yapeId - !!a.yapeId)) {
+    const otro = avisos(t).map(k => por.get(k)).find(Boolean);
+    let queda = t;
+    if (otro) {
+      const sale = t.deudaId && !otro.deudaId ? otro : t;
+      queda = sale === t ? otro : t;
+      if (sale.yapeId && !queda.yapeId) Object.assign(queda, { correoId: sale.correoId, yapeId: sale.yapeId, cuenta: sale.cuenta });
+      if (sale.persona) queda.persona = true;
+      fuera.add(sale); cambio[sale.id] = queda.id;
+    }
+    for (const k of [...avisos(t), ...avisos(queda)]) por.set(k, queda);
+  }
+  return { lista: lista.filter(t => !fuera.has(t)), cambio };
 }
 
 if (typeof module !== 'undefined') module.exports = { iguales, fusionar, sinRepetir };

@@ -40,3 +40,14 @@ test('la misma cuenta puesta en dos equipos no suma dos veces', () => {
   assert.deepStrictEqual(s.cuentas.map(c => c.id), ['c1', 'c3']);
   assert.deepStrictEqual([s.tx[0].cuentaId, s.ajenos[0].cuentaId], ['c1', 'c1']);
 });
+test('un yapeo unido al aviso del banco en un equipo no se repite con el del otro', () => {
+  const unido = { id: '1', correoId: 'bcp', yapeId: 'yape-1', cuenta: 'BCP *1', persona: true };
+  const s = sinRepetir({ deudas: [], tx: [{ id: '2', correoId: 'yape-1', cuenta: 'BCP' }, { ...unido }, { id: '3', correoId: 'bcp', cuenta: 'BCP *1' }, { id: '4', correoId: 'yape-2' }],
+    ajenos: [{ id: 'aj-yape-9', correoId: 'yape-9' }, { id: 'aj-b', correoId: 'b', yapeId: 'yape-9' }, { id: 'par-x', par: 'aj-yape-9' }] });
+  assert.deepStrictEqual(s.tx, [unido, { id: '4', correoId: 'yape-2' }]);
+  assert.deepStrictEqual(s.ajenos, [{ id: 'aj-b', correoId: 'b', yapeId: 'yape-9' }, { id: 'par-x', par: 'aj-b' }]);
+});
+test('si queda el movimiento de la deuda, conserva los avisos y la marca de persona', () => {
+  const s = sinRepetir({ deudas: [], tx: [{ id: '1', correoId: 'bcp', yapeId: 'yape-1', cuenta: 'BCP *1', persona: true }, { id: '2', correoId: 'yape-1', cuenta: 'BCP', deudaId: 'd' }] });
+  assert.deepStrictEqual(s.tx, [{ id: '2', correoId: 'bcp', yapeId: 'yape-1', cuenta: 'BCP *1', deudaId: 'd', persona: true }]);
+});

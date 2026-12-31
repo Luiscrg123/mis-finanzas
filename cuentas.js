@@ -11,9 +11,9 @@ const cuentaDeMov = (s, t) => s.cuentas.find(c => c.id === t.cuentaId) || s.cuen
 
 /* Todo lo que mueve dinero. Lo pagado con tarjeta de crédito no sale de una cuenta hasta que se paga el recibo. */
 function movimientosDeDinero(s) {
-  const enTx = new Set(s.tx.map(t => t.correoId).filter(Boolean));
+  const enTx = new Set(s.tx.flatMap(t => [t.correoId, t.yapeId]).filter(Boolean));
   return [...s.tx.filter(t => t.medio !== 'Crédito').map(t => ({ t, id: t.id, correoId: t.correoId, fecha: t.fecha, desc: t.desc || t.categoria, monto: t.tipo === 'ingreso' ? t.monto : -t.monto })),
-    ...s.ajenos.filter(a => !enTx.has(a.correoId)).map(a => ({ ...a, t: a, ajeno: true }))];
+    ...s.ajenos.filter(a => !enTx.has(a.correoId) && !enTx.has(a.yapeId)).map(a => ({ ...a, t: a, ajeno: true }))];
 }
 const incluido = (c, m) => m.fecha < c.fecha || c.vistos.includes(m.id) || (!!m.correoId && c.vistos.includes(m.correoId));
 
@@ -45,12 +45,16 @@ function trasladosSueltos(s, hoy) {
 }
 
 /* Guarda lo que los avisos dicen y no entró como movimiento. propio(x) reconoce los envíos entre cuentas del usuario. */
-function anotarAjenos(s, items, propio) {
+function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function' ? parejaYape : () => null, unir = typeof unirYape === 'function' ? unirYape : null) {
   if (!s.cuentas.length) return 0;
   const desde = s.cuentas.map(c => c.fecha).sort()[0];
-  const ya = new Set([...s.correo.ignorados, ...s.tx.map(t => t.correoId), ...s.ajenos.map(a => a.correoId)].filter(Boolean));
+  const ya = new Set([...s.correo.ignorados, ...[...s.tx, ...s.ajenos].flatMap(t => [t.correoId, t.yapeId])].filter(Boolean));
   let n = 0;
   for (const x of items) {
+    /* El mismo dinero contado por el aviso del BCP y por la lista de Yape es un solo apunte. */
+    const monto = x.tipo === 'ingreso' ? x.monto : -x.monto;
+    const doble = x.moneda === 'PEN' && !s.ajenos.some(a => a.correoId === x.id || a.yapeId === x.id) && !(/^yape-/.test(x.id) && ya.has(x.id)) && pareja(s.ajenos.filter(a => a.monto === monto && !!a.propio === !!propio(x)), x);
+    if (doble) { unir(doble, x); ya.add(x.id); continue; }
     if (ya.has(x.id) || x.fecha < desde || x.medio === 'Crédito' || x.moneda !== 'PEN' || !['gasto', 'ingreso'].includes(x.tipo)) continue;
     const p = propio(x), signo = x.tipo === 'ingreso' ? 1 : -1;
     const a = { id: 'aj-' + x.id, correoId: x.id, fecha: x.fecha, monto: signo * x.monto, cuenta: x.cuenta, desc: p ? (signo > 0 ? 'Llegó de otra cuenta tuya' : 'Enviado a otra cuenta tuya') : 'Recibido de ' + nombreDe(x.comercio) };

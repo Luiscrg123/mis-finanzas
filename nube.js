@@ -2,7 +2,7 @@
 /* Ingreso con Google. La página no contiene datos: viven en la carpeta privada de la app en el Drive de quien entra
  * (permiso drive.appdata, que no deja ver ningún otro archivo). Se carga antes que app.js.
  * Si GOOGLE_CLIENTE está vacío, la app funciona sin ingreso y guarda en este navegador. */
-const GOOGLE_CLIENTE = ''; // ID de cliente OAuth de Google Cloud. Es público: solo sirve desde la dirección web autorizada.
+const GOOGLE_CLIENTE = '585282221588-djjh6ls99j1h56tov2nbtcso664t01em.apps.googleusercontent.com'; // ID de cliente OAuth de Google Cloud. Es público: solo sirve desde la dirección web autorizada.
 
 /* ---- Funciones puras ---- */
 const esObjeto = x => x !== null && typeof x === 'object' && !Array.isArray(x);

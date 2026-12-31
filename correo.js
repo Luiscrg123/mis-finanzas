@@ -76,7 +76,7 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
 /* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
-const LECTOR = 1;
+const LECTOR = 2;
 function interpretarNotificacion(n) {
   const num = s => Number(s.replace(/,/g, '')), base = { id: n.id, fecha: n.fecha };
   let m = /(?:^|Plin\s*!?[^\p{L}\d]*)(\p{L}[\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(n.texto);
@@ -85,10 +85,64 @@ function interpretarNotificacion(n) {
   if (m) return { ...base, tipo: 'gasto', medio: /créd/i.test(m[4]) ? 'Crédito' : 'Débito', comercio: m[1].trim().slice(0, 80), cuenta: 'BBVA ' + m[5], moneda: m[3].toUpperCase(), monto: num(m[2]) };
   return null;
 }
+/* Pantalla de movimientos de Yape, leída por el atajo del iPhone (asunto "Aviso Yape"). Yape no avisa por correo lo que se paga a otro Yape.
+ * El texto puede venir fila por fila o por columnas. Si las piezas no calzan, no se adivina: devuelve [] y se cuenta como no reconocido. */
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'se[pt]', 'oct', 'nov', 'dic'];
+const esYape = id => /^yape-/.test(id || '');
+function leerListaYape(n) {
+  const FECHA = '(Hoy|Ayer|\\d{1,2} (?:de )?(?:' + MESES.join('|') + ')[a-z]*\\.?,?(?: (?:de )?\\d{4})?)[ ,|·-]*(\\d{1,2}):(\\d{2}) ?([ap])\\.? ?m\\b\\.?', MONTO = '([-–—−] ?)?S ?[/|Il] ?(\\d{1,3}(?:,?\\d{3})*\\.\\d{2})(?!\\d)';
+  const texto = n.texto.replace(/\s+/g, ' ').replace(/^.*(?:movimientos(?: [Av^~](?= ))?|Buscar en Yape)/i, '').replace(/Escanear QR.*$/i, '');
+  const piezas = [], re = new RegExp(FECHA + '|' + MONTO, 'gi');
+  const nombre = t => { if (/[\p{L}\d]/u.test(t)) piezas.push({ k: 'N', t: t.replace(/^[^\p{L}\d]+|\s+$/gu, ''), persona: t.includes('*') }); };
+  let i = 0, m;
+  while ((m = re.exec(texto))) {
+    nombre(texto.slice(i, m.index)); i = re.lastIndex;
+    piezas.push(m[1] ? { k: 'D', dia: m[1].toLowerCase(), h: Number(m[2]) % 12 + (m[4].toLowerCase() === 'p' ? 12 : 0), min: m[3] } : { k: 'A', gasto: !!m[5], monto: Number(m[6].replace(/,/g, '')) });
+  }
+  nombre(texto.slice(i));
+  const todo = piezas.map(p => p.k).join(''), corte = /^[DA]{0,2}(?=N)/.exec(todo)?.[0].length || 0, forma = todo.slice(corte), utiles = piezas.slice(corte);
+  const de = k => utiles.filter(p => p.k === k), filas = [];
+  const porFila = /^(?:NAD|NDA)+(?=(N?A?N?)$)/.exec(forma);
+  if (porFila) for (let j = 0; j < porFila[0].length; j += 3) { const f = utiles.slice(j, j + 3); filas.push(['N', 'D', 'A'].map(k => f.find(p => p.k === k))); }
+  else if (!corte && /^(?:ND)+N?A+N?$/.test(forma) && [0, 1].includes(de('A').length - de('D').length)) de('D').forEach((d, j) => filas.push([de('N')[j], d, de('A')[j]]));
+  const iguales = {}, items = [];
+  for (const [{ t, persona }, d, a] of filas) {
+    const fecha = fechaYape(d.dia, n.fecha); if (!fecha || !(a.monto > 0) || d.h > 23) continue;
+    const limpio = t.replace(/(\.{2,}|…|\*)$/, '').trim(), otro = /^(?:Plin|BCP|BBVA|Interbank|Scotiabank) ?[-–—] ?(.+)/i.exec(limpio);
+    /* Mismo id en cada captura: así la lista se puede mandar las veces que sea. El asterisco del nombre marca un yapeo a persona; no va en el id porque a veces no se lee. */
+    const base = `yape-${fecha}-${String(d.h).padStart(2, '0')}${d.min}-${a.gasto ? 'g' : 'i'}${Math.round(a.monto * 100)}`, vez = iguales[base] = (iguales[base] || 0) + 1;
+    items.push({ id: base + (vez > 1 ? '-' + vez : ''), tipo: a.gasto ? 'gasto' : 'ingreso', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', monto: a.monto, fecha,
+      comercio: ((otro && a.gasto ? 'PLIN-' : '') + (otro ? otro[1] : limpio)).slice(0, 80), ...(persona && { persona }) });
+  }
+  return items;
+}
+function fechaYape(dia, hoy) {
+  if (dia === 'hoy') return hoy;
+  if (dia === 'ayer') return new Date(Date.parse(hoy) - DIA).toISOString().slice(0, 10);
+  const [, d, mes, anio] = /^(\d+) (?:de )?([a-z]+)\D*(\d{4})?/.exec(dia), i = MESES.findIndex(x => new RegExp('^' + x).test(mes));
+  const iso = a => `${a}-${String(i + 1).padStart(2, '0')}-${d.padStart(2, '0')}`, f = iso(anio || hoy.slice(0, 4));
+  return !anio && f > hoy ? iso(hoy.slice(0, 4) - 1) : f;
+}
+
+/* Un mismo pago puede llegar por el aviso del BCP y por la lista de Yape, en cualquier orden. lista: movimientos o apuntes ya guardados con el mismo monto y sentido.
+ * Un yapeo a persona no deja correo, así que solo se une si el nombre coincide. */
+function parejaYape(lista, x) {
+  if (!/^BCP/.test(x.cuenta) || x.medio === 'Crédito') return;
+  const y = esYape(x.id), palabras = s => trozos(String(s || '').replace(/^(PLIN-|(Yape|Plin) (de|a) |Recibido de )/i, '')).filter(p => p.length >= 3);
+  const lejos = t => Math.abs(Date.parse(t.fecha) - Date.parse(x.fecha)) / DIA;
+  const parecido = t => { const a = palabras(t.comercio || t.desc), b = palabras(x.comercio); return a.some(p => b.some(q => p.startsWith(q) || q.startsWith(p))); };
+  return lista.filter(t => t.correoId && /^BCP/.test(t.cuenta) && t.medio !== 'Crédito' && (y ? !t.yapeId && !esYape(t.correoId) : esYape(t.correoId))
+      && (lejos(t) === 0 ? parecido(t) || !(t.comercio || t.propio !== undefined) || !(y ? x : t).persona : lejos(t) <= 1 && !t.comercio && !t.desc?.startsWith('Recibido')))
+    .sort((a, b) => lejos(a) - lejos(b) || parecido(b) - parecido(a))[0];
+}
+function unirYape(t, x) {
+  if (esYape(x.id)) t.yapeId = x.id; else { t.yapeId = t.correoId; t.correoId = x.id; t.cuenta = x.cuenta; }
+}
+
 /* Sin contar los correos sin aviso, que salen al ejecutar el atajo a mano. */
 function leerNotificaciones(notis) {
-  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), items = con.map(interpretarNotificacion).filter(Boolean);
-  return { items, sinLeer: con.length - items.length };
+  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), leidas = con.map(n => n.asunto === 'aviso yape' ? leerListaYape(n) : [interpretarNotificacion(n)].filter(Boolean));
+  return { items: leidas.flat(), sinLeer: leidas.filter(l => !l.length).length };
 }
 
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
@@ -120,13 +174,15 @@ function notaDeError(err) {
 function aplicarAvisos(s, items, nuevoId) {
   const c = s.correo;
   const r = { nuevos: 0, enlazados: 0, propios: 0, otros: 0, anulados: 0, enDolares: 0, cobrados: 0 };
-  const vistos = new Set([...c.ignorados, ...s.tx.map(t => t.correoId).filter(Boolean)]);
+  const vistos = new Set([...c.ignorados, ...s.tx.flatMap(t => [t.correoId, t.yapeId]).filter(Boolean)]);
   const dias = (a, b) => (Date.parse(a) - Date.parse(b)) / DIA;
   const orden = x => x.fecha + (x.tipo === 'gasto' ? 0 : 1);
   for (const x of items.filter(itemValido).sort((a, b) => orden(a).localeCompare(orden(b)))) {
     if (vistos.has(x.id)) continue;
     if (x.tipo === 'ingreso' ? envioPropio(x.comercio, c.nombre) : esPropio(x.comercio, c.nombre)) { r.propios++; continue; }
     const monto = Math.round(x.monto * (x.moneda === 'USD' ? c.tc : 1) * 100) / 100;
+    const par = x.tipo !== 'devolucion' && parejaYape(s.tx.filter(t => t.monto === monto && (t.tipo === 'ingreso') === (x.tipo === 'ingreso')), x);
+    if (par) { unirYape(par, x); vistos.add(x.id); r.enlazados++; continue; }
     const cobro = x.tipo === 'ingreso' ? quienPaga(s, x.comercio, x.fecha, monto, (n, de) => seReconoce(n) && esPagador(n, de)) : undefined;
     if (x.tipo === 'ingreso' && !cobro && (x.fecha < (c.ingresosDesde || '') || !pagadoresDe(s).some(p => esPagador(p, x.comercio)))) { r.otros++; continue; }
     if (x.moneda === 'USD' && !(c.tc > 0)) { r.enDolares++; continue; }
@@ -151,7 +207,7 @@ function aplicarAvisos(s, items, nuevoId) {
       const g = s.tx.find(t => t.correoId && t.tipo === 'gasto' && t.comercio === nombre && t.monto === monto
         && dias(x.fecha, t.fecha) >= 0 && dias(x.fecha, t.fecha) <= 60);
       if (g) {
-        s.tx = s.tx.filter(t => t !== g); c.ignorados.push(g.correoId, x.id); r.anulados++;
+        s.tx = s.tx.filter(t => t !== g); c.ignorados.push(...[g.correoId, g.yapeId, x.id].filter(Boolean)); r.anulados++;
         continue;
       }
       const cat = s.cats.ingreso.includes('Otros ingresos') ? 'Otros ingresos' : s.cats.ingreso[0];
@@ -167,14 +223,14 @@ function aplicarAvisos(s, items, nuevoId) {
     if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
     s.tx.push({
       id: nuevoId(), tipo: 'gasto', fecha: x.fecha, monto, categoria,
-      desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: nombre, auto: true,
+      desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: nombre, auto: true, ...(x.persona && { persona: true }),
     });
     r.nuevos++;
   }
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, nombreComercio, esPropio, envioPropio, esPagador, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -186,7 +242,7 @@ if (typeof document !== 'undefined') {
   window.correoCuenta = t => t.cuenta ? state.correo.cuentas[t.cuenta] || t.cuenta : '';
 
   /* Un gasto borrado no debe volver en la próxima sincronización. */
-  window.correoAlBorrar = t => { if (t?.correoId) state.correo.ignorados.push(t.correoId); };
+  window.correoAlBorrar = t => { if (t?.correoId) state.correo.ignorados.push(...[t.correoId, t.yapeId].filter(Boolean)); };
 
   /* Al corregir una categoría, se recuerda para ese comercio o para quien envió el yapeo. */
   window.correoAlEditar = (t, antes) => {

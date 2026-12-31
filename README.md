@@ -35,7 +35,8 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - El BBVA no manda correo cuando recibes un Plin ni cuando compras con tarjeta. Una automatización de Atajos (iOS 27 o superior, disparador *Notificación*) te reenvía el aviso a tu propio Gmail, con el texto de la notificación en el cuerpo:
   - Título contiene `Recibiste` → asunto `Plin recibido`.
   - Título contiene `COMPRA ACEPTADA` → asunto `Compra BBVA`.
-  - `Aviso Yape`, `Aviso Interbank` y `Aviso Sip` quedan listos para otras apps: su formato se agrega en `interpretarNotificacion()` de `correo.js`, subiendo `LECTOR`, sin volver a pegar el script.
+  - `Aviso Yape` trae la pantalla de movimientos de Yape: un atajo (toque posterior) toma una captura, extrae el texto y lo manda. Los pagos de Yape a Yape no dejan correo. `leerListaYape()` agrega lo que falta y une lo que ya llegó por correo o se anotó a mano.
+  - `Aviso Interbank` y `Aviso Sip` quedan listos para otras apps: su formato se agrega en `interpretarNotificacion()` de `correo.js`, subiendo `LECTOR`, sin volver a pegar el script.
   - El script solo acepta estos correos si salieron de tu misma cuenta.
 - Si corriges la categoría de un comercio o de quien te yapea, la app la recuerda.
 - Al ampliar lo que lee el script, sube `VERSION` en `Codigo.gs` y `SCRIPT_ACTUAL` en `correo.js`: la app pide actualizarlo y relee desde el inicio sin duplicar.

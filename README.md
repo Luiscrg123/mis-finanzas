@@ -89,7 +89,7 @@ Pruebas: `node --test tests/*.test.js`
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `hora.js`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

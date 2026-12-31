@@ -103,3 +103,15 @@ test('un formato nuevo relee lo reciente, y todo solo si nunca se terminó de le
   assert.strictEqual(ultimaParaLector({ ultima: 0, lector: 3 }, []), 0);
   assert.strictEqual(ultimaParaLector({ ultima: 0 }, del), 0);
 });
+test('la hora sale del id del aviso y ordena el día', () => {
+  const { horaDe, horaCorta, masReciente } = require('../hora.js');
+  const gmail = iso => (BigInt(Date.parse(iso)) << 20n).toString(16);
+  const plin = { fecha: '2026-03-06', correoId: gmail('2026-03-06T08:09:30Z') }, yape = { fecha: '2026-03-06', correoId: 'yape-2026-03-06-1416-g100' }, mano = { fecha: '2026-03-06' };
+  assert.deepStrictEqual([plin, yape, mano].map(horaDe), ['03:09', '14:16', '']);
+  assert.deepStrictEqual([plin, yape, mano].map(horaCorta), ['3:09 a.\u00a0m.', '2:16 p.\u00a0m.', '']);
+  assert.strictEqual(horaDe({ ...plin, yapeId: 'yape-2026-03-06-0307-g100' }), '03:07'); // la de Yape es la del pago
+  assert.strictEqual(horaDe({ ...plin, fecha: '2026-03-05' }), ''); // fecha corregida a mano
+  assert.strictEqual(horaDe({ fecha: '2026-03-06', correoId: 'sip-2026-03-06-100-X' }), '');
+  assert.strictEqual(horaDe({ fecha: '2026-03-06', correoId: gmail('2026-03-07T04:59:00Z') }), '23:59');
+  assert.deepStrictEqual([mano, plin, { fecha: '2026-03-07' }, yape].sort(masReciente).map(t => t.fecha.slice(8) + horaDe(t)), ['07', '0614:16', '0603:09', '06']);
+});

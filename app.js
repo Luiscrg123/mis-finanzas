@@ -491,10 +491,10 @@ function renderTx() {
   const q = $('txSearch').value.trim().toLowerCase();
   const tx = monthTx()
     .filter(t => !q || [t.desc, t.categoria, t.medio, window.correoCuenta?.(t)].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => b.fecha.localeCompare(a.fecha));
+    .sort(masReciente);
   $('txBody').innerHTML = tx.map(t => `
     <tr>
-      <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
+      <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}${horaCorta(t) ? `<br><small class="muted">${horaCorta(t)}</small>` : ''}</td>
       <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.cobroId ? '<span class="tag">te debía</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
       <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta || t.cuentaId ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
@@ -567,9 +567,9 @@ $('bkImport').onchange = async e => {
 };
 $('csvExport').onclick = () => {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo']]
-    .concat([...state.tx].sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'ingreso' ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '']));
+  const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo', 'Hora']]
+    .concat([...state.tx].sort((a, b) => masReciente(b, a))
+      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'ingreso' ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '', horaDe(t)]));
   download(`movimientos-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('wipe').onclick = () => {

@@ -47,6 +47,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
   - Título contiene `COMPRA ACEPTADA` → asunto `Compra BBVA`.
   - `Aviso Yape` trae la pantalla de movimientos de Yape: un atajo (toque posterior) toma una captura, extrae el texto y lo manda. Los pagos de Yape a Yape no dejan correo. `leerListaYape()` agrega lo que falta y une lo que ya llegó por correo o se anotó a mano.
   - También lee la pantalla "¡Yapeaste!", que manda sola una automatización de Atajos al abrir Yape (repite captura y texto, y envía solo si dice `Yapeaste`). Si el iPhone no leyó el monto, la app lo pide en Resumen.
+  - Y la notificación de Yape al recibir: Mensaje contiene `te envió un pago` → asunto `Aviso Yape`. Si el BCP también manda su correo, la app los une.
   - `Aviso Interbank` y `Aviso Sip` quedan listos para otras apps: su formato se agrega en `interpretarNotificacion()` de `correo.js`, subiendo `LECTOR`, sin volver a pegar el script.
   - El script solo acepta estos correos si salieron de tu misma cuenta.
 - Si corriges la categoría de un comercio o de quien te yapea, la app la recuerda.

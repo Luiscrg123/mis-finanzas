@@ -115,3 +115,35 @@ test('la hora sale del id del aviso y ordena el día', () => {
   assert.strictEqual(horaDe({ fecha: '2026-03-06', correoId: gmail('2026-03-07T04:59:00Z') }), '23:59');
   assert.deepStrictEqual([mano, plin, { fecha: '2026-03-07' }, yape].sort(masReciente).map(t => t.fecha.slice(8) + horaDe(t)), ['07', '0614:16', '0603:09', '06']);
 });
+const gmailId = iso => (BigInt(Date.parse(iso)) << 20n).toString(16);
+const recibe = (texto, iso = '2026-03-06T19:42:10Z') => leerNotificaciones([{ id: gmailId(iso), asunto: 'aviso yape', texto, fecha: '2026-03-06' }]);
+test('lee la notificación de un yapeo recibido, sin el código', () => {
+  const { items, sinLeer } = recibe('Confirmación de Pago Eva Roj* te envió un pago por S/ 1. El cód. de seguridad es: 123');
+  assert.deepStrictEqual(items, [{ id: 'yape-2026-03-06-1442-i100n', tipo: 'ingreso', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', monto: 1, fecha: '2026-03-06', comercio: 'Eva Roj', persona: true }]);
+  assert.strictEqual(sinLeer, 0);
+  assert.strictEqual(recibe('Eva Roj* te envió un pago por S/ 1,250.50. El cód. de seguridad es: 123').items[0].monto, 1250.5);
+  assert.strictEqual(recibe('2:42 Chat: Eva Roj* te envió un pago por S/ 1. Ver más').items.length, 0); // captura de otra pantalla
+  assert.strictEqual(recibe('2:42 CHAT • Ya está. ¡Yapeaste! S/ 1 Leo Gil* 日s1dk.29261@2:16pm Si • Texto extraído').items.length, 0);
+});
+test('un yapeo recibido cuenta una vez aunque llegue también por el BCP, en cualquier orden', () => {
+  const noti = recibe('Confirmación de Pago Eva Roj* te envió un pago por S/ 80. El cód. de seguridad es: 123').items[0];
+  const bcp = { id: gmailId('2026-03-06T19:42:20Z'), tipo: 'ingreso', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', comercio: 'Rojas Paz Eva', monto: 80, fecha: '2026-03-06' };
+  for (const orden of [[[noti], [bcp]], [[bcp], [noti]], [[noti, bcp]], [[noti], [noti], [bcp]]]) {
+    const s = estado(); orden.forEach(l => aplicar(s, l));
+    assert.strictEqual(s.tx.length, 1); assert.strictEqual(s.tx[0].tipo, 'ingreso'); assert.strictEqual(saldo(s), 580);
+  }
+  const s = estado(), otra = recibe('Leo Gil* te envió un pago por S/ 5.', '2026-03-06T19:50:00Z').items[0]; // fuera de la lista: mueve el saldo, no es ingreso
+  aplicar(s, [otra]); assert.strictEqual(s.tx.length, 0); assert.strictEqual(saldo(s), 505);
+});
+test('la lista y la notificación del mismo yapeo no se suman', () => {
+  const { sinEcoYape } = require('../correo.js');
+  const noti = recibe('Eva Roj* te envió un pago por S/ 80.').items[0], lista = { ...noti, id: 'yape-2026-03-06-1441-i8000' };
+  const s = estado(); assert.deepStrictEqual(sinEcoYape(s, [noti, lista]), [lista]);
+  aplicar(s, [noti]); assert.deepStrictEqual(sinEcoYape(s, [noti, lista]), []); // ya estaba guardado
+  assert.strictEqual(sinEcoYape(s, [{ ...lista, id: 'yape-2026-03-06-1100-i8000' }]).length, 1);
+});
+test('reconoce a quien paga por el nombre corto de Yape', () => {
+  const { esPagador } = require('../correo.js');
+  assert.ok(esPagador('Eva Rojas', 'Yape de Eva Roj')); assert.ok(esPagador('Ing. Eva', 'Eva Roj'));
+  for (const no of ['Eva Paz', 'Ana Roj', 'Roj', 'Eva Ro']) assert.ok(!esPagador('Eva Rojas', no), no);
+});

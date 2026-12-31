@@ -76,7 +76,13 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
 /* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
-const LECTOR = 3;
+const LECTOR = 4;
+const LECTOR_DESDE = '2026-12-31'; // los formatos nuevos solo aparecen en correos recientes: se relee desde una semana antes, no todo
+/* Desde cuándo leer al reconocer un formato nuevo. La versión 3 releía todo y podía cortarse: si ya había movimientos del correo, tampoco hace falta. */
+function ultimaParaLector(c, tx) {
+  const completa = c.ultima || (c.lector === 3 && tx.some(t => t.correoId && !/^(yape|sip)-/.test(t.correoId)));
+  return completa ? Math.min(c.ultima || Infinity, Date.parse(LECTOR_DESDE)) : 0;
+}
 function interpretarNotificacion(n) {
   const num = s => Number(s.replace(/,/g, '')), base = { id: n.id, fecha: n.fecha };
   let m = /(?:^|Plin\s*!?[^\p{L}\d]*)(\p{L}[\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(n.texto);
@@ -185,7 +191,7 @@ function notaDeError(err) {
   if (esLimite(err)) return 'Google sigue limitando la lectura de tu correo. Espera unos minutos y toca Sincronizar ahora: sigue donde quedó si no cierras la app.';
   switch (err.message) {
     case 'sinred': return 'No hay conexión a internet.';
-    case 'acceso': return 'No llegué al script. Revisa que la dirección sea la de la aplicación web y que el acceso sea "Cualquier usuario", no "Cualquier usuario con una cuenta de Google".' + nueva;
+    case 'acceso': return 'No llegué al script después de varios intentos. Toca Sincronizar ahora en unos minutos: sigue donde quedó si no cierras la app. Si nunca te ha funcionado, revisa que la dirección sea la de la aplicación web y que el acceso sea "Cualquier usuario", no "Cualquier usuario con una cuenta de Google".' + nueva + (err.detalle ? ' Detalle: ' + err.detalle + '.' : '');
     case 'clave': return 'El script rechazó la clave. Copia el código de nuevo, pégalo en Código.gs y guarda.' + nueva;
     case 'gmail': case 'interno': return 'El script respondió, pero no pudo leer Gmail. En Apps Script, revisa que en Servicios aparezca Gmail; si no está, pega el manifiesto en appsscript.json.' + nueva +
       (err.detalle ? ' Detalle: ' + err.detalle : '');
@@ -253,12 +259,13 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
   let sincronizando = false, otraVez = false, avance = null, progreso = '';
   const PAUSA = window.PAUSA_CORREO || 65000;
+  const ESPERAS = window.ESPERAS_CORREO || [3000, 8000, 20000];
   const demo = typeof DEMO !== 'undefined' && DEMO;
 
   /* Nombre que Luis le puso a la cuenta, o el banco con sus 4 dígitos. */
@@ -282,11 +289,11 @@ if (typeof document !== 'undefined') {
 
   async function pedir(cuerpo) {
     /* text/plain evita la verificación previa de CORS, que Apps Script no admite. */
-    let r;
+    let r, res;
     try {
-      const res = await fetch(state.correo.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(cuerpo), credentials: 'omit' });
+      res = await fetch(state.correo.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(cuerpo), credentials: 'omit' });
       r = await res.json();
-    } catch { throw new Error(navigator.onLine === false ? 'sinred' : 'acceso'); } // sin acceso, Google responde con una página de inicio de sesión
+    } catch { throw Object.assign(new Error(navigator.onLine === false ? 'sinred' : 'acceso'), { detalle: res ? `Google respondió una página (${res.status})` : 'Google no respondió' }); } // sin acceso, Google responde con una página de inicio de sesión
     if (!r.ok) throw Object.assign(new Error(r.error || 'interno'), { detalle: r.detalle });
     return r;
   }
@@ -300,8 +307,15 @@ if (typeof document !== 'undefined') {
 
   /* Google permite leer unos 300 correos por minuto; al llegar al límite se espera y se sigue en la misma página. */
   async function pedirConPausas(cuerpo) {
+    let fallas = 0;
     for (let intento = 1; ; intento++) {
       try { return await pedir(cuerpo); } catch (err) {
+        /* Google a veces falla un pedido suelto aunque la dirección esté bien. */
+        if (err.message === 'acceso' && fallas < ESPERAS.length) {
+          progreso = `Google no respondió. Reintentando (${avance.leidos} avisos leídos)...`; renderCorreo();
+          await new Promise(r => setTimeout(r, ESPERAS[fallas++]));
+          progreso = ''; renderCorreo(); intento--; continue;
+        }
         if (!esLimite(err) || intento > 4) throw err;
         progreso = `Google pide una pausa de un minuto. Sigo solo, no cierres la app (${avance.leidos} avisos leídos).`;
         renderCorreo();
@@ -313,7 +327,7 @@ if (typeof document !== 'undefined') {
 
   async function sincronizar(manual) {
     if (demo || sincronizando || !state.correo.url || !state.correo.clave) return;
-    if ((state.correo.lector || 0) < LECTOR) { state.correo.lector = LECTOR; state.correo.ultima = 0; avance = null; } // la app reconoce formatos nuevos: relee sin duplicar
+    if ((state.correo.lector || 0) < LECTOR) { state.correo.ultima = ultimaParaLector(state.correo, state.tx); state.correo.lector = LECTOR; avance = null; } // la app reconoce formatos nuevos: relee sin duplicar
     const { url, clave, ultima, desde: inicial } = state.correo;
     let releer = false;
     sincronizando = true; progreso = ''; renderCorreo();
@@ -398,7 +412,7 @@ if (typeof document !== 'undefined') {
     const c = state.correo, conectado = !!c.url;
     $('coPasos').hidden = conectado; $('coEstado').hidden = !conectado;
     $('coActualizar').hidden = !conectado || !c.ultima || c.script >= SCRIPT_ACTUAL;
-    $('coNota').textContent = c.nota || '';
+    $('coNota').textContent = sincronizando ? '' : c.nota || ''; // mientras lee, un error anterior confunde
     $('coUltima').textContent = sincronizando ? progreso || `Leyendo tus avisos...${avance?.leidos ? ` ${avance.leidos} leídos` : ''}` : c.ultima ? 'Última lectura: ' + new Date(c.ultima).toLocaleString('es-PE') : 'Aún sin leer';
     const s = resumenCorreo(state.tx), l = c.lectura, dia = f => f.split('-').reverse().join('/');
     $('coTotal').innerHTML = s.total

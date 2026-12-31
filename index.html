@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -90,6 +90,12 @@
         <h3>💳 Tus deudas</h3>
         <p id="deTotalResumen" class="deuda-total"></p>
         <div id="deProximas"></div>
+      </div>
+
+      <div class="card" id="cbResumen" hidden>
+        <h3>🤝 Te deben</h3>
+        <p id="cbResumenTotal" class="deuda-total"></p>
+        <div id="cbResumenLista"></div>
       </div>
 
       <div class="card" id="suResumen" hidden>
@@ -220,6 +226,23 @@
     <!-- INGRESOS -->
     <section id="tab-ingresos" class="tab">
       <p id="inTotal" class="deuda-total"></p>
+      <div class="card" id="cbTarjeta">
+        <h2>🤝 Por cobrar</h2>
+        <p id="cbTotal" class="deuda-total" hidden></p>
+        <div id="cbLista" class="grid2 cobros" hidden></div>
+        <div id="cbVacio" class="empty"><div class="empty-art">🤝</div><p>Nadie te debe por ahora.<br><span class="muted">Anota abajo quién te debe y cuánto.</span></p></div>
+        <details id="cbPagadas" hidden><summary id="cbPagadasTitulo"></summary><div id="cbPagadasLista" class="grid2 cobros"></div></details>
+        <h3 class="cobro-alta">Anotar lo que me deben</h3>
+        <p class="muted">Sus yapeos y Plin que lleguen de tu correo desde hoy se descuentan solos y entran como ingreso. Los demás pagos los anotas con "Me pagó".</p>
+        <form id="cbForm" class="form-grid">
+          <label class="wide">Quién te debe <input type="text" id="cbNombre" maxlength="60" list="cbNombres" autocomplete="off" required placeholder="Nombre y apellido, como en Yape o Plin"></label>
+          <datalist id="cbNombres"></datalist>
+          <label>Cuánto (S/) <input type="number" id="cbMonto" step="0.01" min="0.01" required></label>
+          <label>Por qué <input type="text" id="cbConcepto" maxlength="60" placeholder="Opcional"></label>
+          <label>Categoría <select id="cbCategoria"></select></label>
+          <div class="form-actions"><button type="submit" class="primary">Anotar</button></div>
+        </form>
+      </div>
       <div class="card">
         <h2>Ingresos fijos del mes</h2>
         <div class="table-wrap" id="inTabla">
@@ -233,7 +256,7 @@
       </div>
       <div class="card">
         <h2>Quiénes te pagan</h2>
-        <p class="muted">De tu correo solo entran como ingreso los yapeos y Plin de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
+        <p class="muted">De tu correo solo entran como ingreso los yapeos y Plin de estas personas, de tus ingresos fijos y de quienes te deben, hasta que terminen de pagarte. Los demás no se cuentan.</p>
         <div class="form-grid">
           <label class="wide">Nombres, separados por comas <input type="text" id="inPagadores" maxlength="200" placeholder="Ej. Eva Rojas, Juan Paz"></label>
           <label>Contar desde <input type="date" id="inDesdeCorreo"></label>
@@ -428,13 +451,14 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="nube.js?v=18"></script>
-  <script src="app.js?v=18"></script>
-  <script src="correo.js?v=18"></script>
-  <script src="deudas.js?v=18"></script>
-  <script src="ingresos.js?v=18"></script>
-  <script src="suscripciones.js?v=18"></script>
-  <script src="sip.js?v=18"></script>
-  <script src="cuentas.js?v=18"></script>
+  <script src="nube.js?v=19"></script>
+  <script src="app.js?v=19"></script>
+  <script src="cobrar.js?v=19"></script>
+  <script src="correo.js?v=19"></script>
+  <script src="deudas.js?v=19"></script>
+  <script src="ingresos.js?v=19"></script>
+  <script src="suscripciones.js?v=19"></script>
+  <script src="sip.js?v=19"></script>
+  <script src="cuentas.js?v=19"></script>
 </body>
 </html>

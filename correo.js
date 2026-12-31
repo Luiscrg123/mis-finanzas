@@ -50,11 +50,15 @@ const trozos = s => sinTildes(s).split(/[^A-Z0-9]+/).filter(Boolean);
 function esPagador(nombre, remitente) {
   const n = trozos(nombre).filter(p => !TITULOS.has(p)), r = trozos(String(remitente).replace(DE_QUIEN, ''));
   if (n.some(p => r.includes(p)) && n.every(p => r.some(x => x === p || (x.length === 1 && p.startsWith(x))))) return true;
+  /* Yape muestra el nombre y tres letras del apellido: "Eva Roj*" es "Eva Rojas". */
+  const corto = r[r.length - 1] || '';
+  if (r.length >= 2 && corto.length === 3 && r.slice(0, -1).every(x => n.includes(x)) && n.some(p => !r.includes(p) && p.startsWith(corto))) return true;
   /* El BBVA abrevia: "EVA ROJAS" o "EVA LUCIA ROJAS PA" son "Eva Lucía Rojas Paz". */
   return r.filter(x => n.includes(x)).length >= 2 && r.every(x => n.some(p => p.startsWith(x)));
 }
 /* Para descontar solo de Por cobrar hace falta nombre y apellido: "Eva" sería cualquier Eva. */
 const seReconoce = nombre => trozos(nombre).filter(p => !TITULOS.has(p)).length >= 2;
+const horaCorreo = typeof module !== 'undefined' ? require('./hora.js').horaDe : horaDe;
 const quienPaga = typeof module !== 'undefined' ? require('./cobrar.js').cuentaQuePaga : cuentaQuePaga;
 const pagadoresDe = s => [...(s.correo.pagadores || []), ...(s.ingresos || []).map(f => f.nombre)];
 
@@ -136,6 +140,21 @@ function leerConstanciaYape(n) {
   const x = { fecha, comercio: ((/\bPlin\b/i.test(n.texto) ? 'PLIN-' : '') + limpio).slice(0, 80), ...(nombre.includes('*') && { persona: true }) };
   return monto > 0 ? pagoYape(x, hora, monto) : { sinMonto: true, id: `sinmonto-${fecha}-${hora}`, hora, ...x };
 }
+/* Notificación "Confirmación de Pago" al recibir un yapeo. No trae la hora: se usa la de llegada del correo. El código de seguridad no se guarda.
+ * Va desde el inicio del texto para no confundirla con una captura de pantalla que mencione la frase. La "n" final del id la distingue de la lista. */
+function leerRecibidoYape(n) {
+  const m = /^(?:Yape\W+)?(?:Confirmaci[oó]n de Pago\W*)?(\p{L}[^\d]{0,78}?) te envi[oó] un pago por S\/ ?(\d[\d,]*(?:\.\d{1,2})?)(?!\d)/iu.exec(n.texto.replace(/\s+/g, ' ').trim());
+  const monto = m ? Number(m[2].replace(/,/g, '')) : 0, hora = horaCorreo({ fecha: n.fecha, correoId: n.id }).replace(':', '');
+  if (!(monto > 0)) return null;
+  return { id: hora ? `yape-${n.fecha}-${hora}-i${Math.round(monto * 100)}n` : n.id, tipo: 'ingreso', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', monto, fecha: n.fecha,
+    comercio: m[1].replace(/[^\p{L}.]+$/u, ''), ...(m[1].includes('*') && { persona: true }) };
+}
+/* Un yapeo recibido puede llegar por la notificación y por la lista, con un par de minutos de diferencia: queda solo uno. */
+function sinEcoYape(s, items) {
+  const leer = id => { const m = /^yape-(\S{10})-(\d{2})(\d{2})-(i\d+)(n?)/.exec(id || ''); return m && { clave: m[1] + m[4], min: m[2] * 60 + +m[3], noti: !!m[5] }; };
+  const ya = [...s.correo.ignorados, ...[...s.tx, ...(s.ajenos || [])].flatMap(t => [t.correoId, t.yapeId])].map(leer).filter(Boolean), lote = items.map(x => leer(x.id)).filter(Boolean);
+  return items.filter(x => { const a = leer(x.id); return !a || !(a.noti ? [...ya, ...lote] : ya).some(b => b.noti !== a.noti && b.clave === a.clave && Math.abs(b.min - a.min) <= 3); });
+}
 const pagoYape = ({ fecha, comercio, persona }, hora, monto) => ({ id: `yape-${fecha}-${hora}-g${Math.round(monto * 100)}`, tipo: 'gasto', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', monto, fecha, comercio, ...(persona && { persona }) });
 
 /* Pagos a los que todavía les falta el monto: se quitan los que ya entraron por la lista, el BCP o a mano con su monto. */
@@ -170,7 +189,7 @@ function unirYape(t, x) {
 
 /* Sin contar los correos sin aviso, que salen al ejecutar el atajo a mano. */
 function leerNotificaciones(notis) {
-  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), leidas = con.map(n => n.asunto === 'aviso yape' ? (/Yapeaste/i.test(n.texto) ? [leerConstanciaYape(n)].filter(Boolean) : leerListaYape(n)) : [interpretarNotificacion(n)].filter(Boolean));
+  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), leidas = con.map(n => n.asunto === 'aviso yape' ? (/^\D{0,120}te envi[oó] un pago/i.test(n.texto.trim()) ? [leerRecibidoYape(n)].filter(Boolean) : /Yapeaste/i.test(n.texto) ? [leerConstanciaYape(n)].filter(Boolean) : leerListaYape(n)) : [interpretarNotificacion(n)].filter(Boolean));
   return { items: leidas.flat().filter(x => !x.sinMonto), sinMonto: leidas.flat().filter(x => x.sinMonto), sinLeer: leidas.filter(l => !l.length).length };
 }
 
@@ -259,7 +278,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -375,7 +394,7 @@ if (typeof document !== 'undefined') {
   /* Los consumos en dólares esperan guardados hasta que haya tipo de cambio, sin volver a leer el correo. */
   function agregar(items) {
     const c = state.correo;
-    const todos = [...new Map([...c.pendientes, ...items].filter(itemValido).map(x => [x.id, x])).values()];
+    const todos = sinEcoYape(state, [...new Map([...c.pendientes, ...items].filter(itemValido).map(x => [x.id, x])).values()]);
     const r = aplicarAvisos(state, todos, uid);
     window.cuentasAnotar?.(todos);
     const vistos = new Set([...c.ignorados, ...state.tx.map(t => t.correoId)]);

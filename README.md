@@ -41,7 +41,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 
 - No subas al repo el código con la clave puesta.
 - Lo que te envías entre tus propias cuentas no se cuenta como gasto.
-- Los yapeos que recibes en el BCP entran como ingreso solo si quien envía está en tu lista (pestaña Ingresos). La lista se guarda en tu navegador.
+- Los yapeos que recibes en el BCP entran como ingreso solo si quien envía está en tu lista (pestaña Ingresos). Los demás se guardan en `state.ajenos`: se ven en Movimientos como "Dinero recibido" y suben el saldo de la cuenta, sin sumar como ingreso. La lista se guarda en tu navegador.
 - El BBVA no manda correo cuando recibes un Plin ni cuando compras con tarjeta. Una automatización de Atajos (iOS 27 o superior, disparador *Notificación*) te reenvía el aviso a tu propio Gmail, con el texto de la notificación en el cuerpo:
   - Título contiene `Recibiste` → asunto `Plin recibido`.
   - Título contiene `COMPRA ACEPTADA` → asunto `Compra BBVA`.

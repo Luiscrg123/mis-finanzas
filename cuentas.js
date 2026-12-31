@@ -47,8 +47,8 @@ function trasladosSueltos(s, hoy) {
 
 /* Guarda lo que los avisos dicen y no entró como movimiento. propio(x) reconoce los envíos entre cuentas del usuario. */
 function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function' ? parejaYape : () => null, unir = typeof unirYape === 'function' ? unirYape : null) {
-  if (!s.cuentas.length) return 0;
-  const desde = s.cuentas.map(c => c.fecha).sort()[0];
+  /* Lo recibido de otras personas se guarda siempre, porque se ve en Movimientos; lo demás, desde que hay un saldo. */
+  const desde = s.cuentas.map(c => c.fecha).sort()[0] || '9999';
   const ya = new Set([...s.correo.ignorados, ...[...s.tx, ...s.ajenos].flatMap(t => [t.correoId, t.yapeId])].filter(Boolean));
   let n = 0;
   for (const x of items) {
@@ -56,7 +56,7 @@ function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function
     const monto = x.tipo === 'ingreso' ? x.monto : -x.monto;
     const doble = x.moneda === 'PEN' && !s.ajenos.some(a => a.correoId === x.id || a.yapeId === x.id) && !(/^yape-/.test(x.id) && ya.has(x.id)) && pareja(s.ajenos.filter(a => a.monto === monto && !!a.propio === !!propio(x)), x);
     if (doble) { unir(doble, x); ya.add(x.id); continue; }
-    if (ya.has(x.id) || x.fecha < desde || x.medio === 'Crédito' || x.moneda !== 'PEN' || !['gasto', 'ingreso'].includes(x.tipo)) continue;
+    if (ya.has(x.id) || (x.fecha < desde && (x.tipo !== 'ingreso' || propio(x))) || x.medio === 'Crédito' || x.moneda !== 'PEN' || !['gasto', 'ingreso'].includes(x.tipo)) continue;
     const p = propio(x), signo = x.tipo === 'ingreso' ? 1 : -1;
     const a = { id: 'aj-' + x.id, correoId: x.id, fecha: x.fecha, monto: signo * x.monto, cuenta: x.cuenta, desc: p ? (signo > 0 ? 'Llegó de otra cuenta tuya' : 'Enviado a otra cuenta tuya') : 'Recibido de ' + nombreDe(x.comercio) };
     if (p) {
@@ -166,6 +166,7 @@ if (typeof document !== 'undefined') {
     if (!c || !confirm(`¿Quitar "${c.nombre}"? Tus movimientos se mantienen.`)) return;
     state.cuentas = state.cuentas.filter(x => x !== c);
     state.tx.forEach(t => { if (t.cuentaId === c.id) delete t.cuentaId; });
+    state.ajenos.forEach(a => { if (a.cuentaId === c.id && a.correoId && !a.propio) delete a.cuentaId; }); // sigue en Movimientos
     state.ajenos = state.ajenos.filter(a => a.cuentaId !== c.id);
     save(); render(); abrirForm(null);
   };

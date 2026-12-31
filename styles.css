@@ -148,4 +148,43 @@ td.desc { white-space: normal; }
 .form-grid label.check { flex-direction: row; align-items: center; gap: 8px; }
 @media (max-width: 400px) { #deLista { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { #inTabla th, #inTabla td { padding-left: 5px; padding-right: 5px; } #inTabla td:last-child { white-space: normal; } #inTabla button.primary { padding: 7px 9px; } }
+.sus-item { border: 1px solid var(--line); border-radius: 12px; padding: 14px; } .sus-item h3, .sus-item p { margin: 0; } #suLista, #suViejasLista { margin: 12px 0 0; }
+@media (max-width: 400px) { #suLista, #suViejasLista { grid-template-columns: 1fr; } }
+#suViejas { margin-top: 14px; }
 .prox-pago { display: block; margin-top: 4px; }
+
+/* Ingreso con Google */
+body.cerrado > :not(.puerta):not(#toast) { display: none !important; }
+.puerta { max-width: 420px; margin: 14vh auto 0; padding: 24px; text-align: center; }
+.puerta .logo { width: 64px; height: 64px; font-size: 36px; border-radius: 18px; }
+.puerta h1 { justify-content: center; margin: 16px 0 8px; }
+.puerta button { padding: 12px 22px; margin: 8px 0; }
+.nube { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; max-width: 1150px; margin: 0 auto; padding: 10px 20px 0; font-size: 13px; }
+.nube #nuCuenta { margin-left: auto; overflow-wrap: anywhere; }
+.nube button { padding: 4px 10px; }
+.nube.ojo #nuEstado { color: var(--warn); font-weight: 600; }
+
+/* Por cobrar */
+.cobros { margin: 12px 0 0; align-items: start; } .cobro-alta { margin: 20px 0 6px; }
+.sus-item .deuda-monto { margin: 6px 0 8px; } .cobro-historial { margin-top: 12px; } .cobro-historial summary, #cbPagadas > summary { cursor: pointer; color: var(--muted); font-size: 14px; } #cbPagadas { margin-top: 14px; }
+.cobro-linea { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px !important; }
+@media (max-width: 400px) { .cobros { grid-template-columns: 1fr; } }
+#cbResumen .top-amt { color: var(--pos); } .cobros .avance { margin-bottom: 6px; }
+.cobros .tag, .cobros .legend .val { white-space: nowrap; } .cobros .legend li { gap: 6px; }
+
+/* Cuentas */
+.cuenta-total { font-size: 32px; margin: 0; }
+.cuenta-movs li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cuenta-movs .val { white-space: nowrap; }
+.cuenta-movs select { max-width: 150px; }
+.cuenta-sugeridas { margin: 0 0 12px; }
+.cuenta-claves { grid-column: 1 / -1; }
+.cuenta-claves summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.cuenta-claves label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+@media (max-width: 400px) { #cuLista { grid-template-columns: 1fr; } }
+
+/* Yapeos a los que les falta el monto */
+.ya-lista { list-style: none; margin: 0; padding: 0; }
+.ya-form { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.ya-form > span { flex: 1; min-width: 0; }
+.ya-form input { width: 96px; }

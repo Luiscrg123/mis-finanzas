@@ -1,5 +1,5 @@
 'use strict';
-/* Mis Finanzas: todo se guarda en localStorage de este navegador. correo.js es lo único que usa la red. */
+/* Mis Finanzas: los datos se guardan en el Drive de quien entra (nube.js) o, sin ingreso con Google, en este navegador. */
 
 const STORE_KEY = 'mis-finanzas-v1';
 const DEFAULT_CATS = {
@@ -37,6 +37,7 @@ let state = DEMO ? demoState() : load();
 let month = todayISO().slice(0, 7);
 
 function load() {
+  if (window.nube) return normalize({}); // los datos llegan al entrar con Google
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
     if (s && Array.isArray(s.tx)) return normalize(s);
@@ -45,11 +46,16 @@ function load() {
 }
 function normalize(s) {
   return {
+    ...s, // conserva lo que haya guardado una versión más nueva de la app
     version: 1,
     tx: Array.isArray(s.tx) ? s.tx : [],
     fijos: Array.isArray(s.fijos) ? s.fijos : [],
     deudas: Array.isArray(s.deudas) ? s.deudas : [],
     ingresos: Array.isArray(s.ingresos) ? s.ingresos : [],
+    cobrar: Array.isArray(s.cobrar) ? s.cobrar : [],
+    suscripciones: { avisos: [], manuales: [], ajustes: {}, ...s.suscripciones },
+    cuentas: Array.isArray(s.cuentas) ? s.cuentas : [],
+    ajenos: Array.isArray(s.ajenos) ? s.ajenos : [],
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
   };
@@ -59,7 +65,10 @@ function normalizeCorreo(c) {
   const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
   return { url: '', clave: '', nombre: '', tc: 0, ultima: 0, nota: '', desde, ignorados: [], pendientes: [], lectura: null, script: 1, pagadores: [], ingresosDesde: '2026-12-01', reglas: {}, cuentas: {}, ...c };
 }
-function save() { if (!DEMO) localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save() {
+  if (DEMO) return;
+  if (window.nube) nube.guardar(); else localStorage.setItem(STORE_KEY, JSON.stringify(state));
+}
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -137,11 +146,12 @@ $('txForm').onsubmit = e => {
     const t = state.tx.find(x => x.id === id);
     const antes = t.categoria;
     if (t.tipo === 'pago' && data.tipo === 'gasto') data.tipo = 'pago';
-    Object.assign(t, data);
+    Object.assign(t, data); window.cuentasDeForm?.(t);
     window.correoAlEditar?.(t, antes);
     toast('Movimiento actualizado');
   } else {
-    state.tx.push({ id: uid(), ...data });
+    const t = { id: uid(), ...data }; window.cuentasDeForm?.(t);
+    state.tx.push(t);
     toast(data.tipo === 'ingreso' ? 'Ingreso registrado' : 'Gasto registrado');
   }
   save(); resetTxForm(); if (DEMO) $('demoBanner').hidden = false;
@@ -157,12 +167,14 @@ function resetTxForm() {
   $('txSubmit').textContent = 'Agregar';
   $('txCancel').hidden = true;
   fillCats($('txCategoria'), $('txTipo').value);
+  window.cuentasCampo?.();
 }
 function editTx(id) {
   const t = state.tx.find(x => x.id === id); if (!t) return;
   const tipo = t.tipo === 'pago' ? 'gasto' : t.tipo; // pago de tarjeta cuyas compras ya se anotaron: ver deudas.js
   $('txId').value = t.id; $('txTipo').value = tipo; fillCats($('txCategoria'), tipo, t.categoria);
   $('txFecha').value = t.fecha; $('txMonto').value = t.monto; $('txDesc').value = t.desc; $('txMedio').value = t.medio;
+  window.cuentasCampo?.(t);
   $('txSubmit').textContent = 'Guardar cambios'; $('txCancel').hidden = false;
   $('txForm').scrollIntoView({ behavior: 'smooth' });
 }
@@ -247,8 +259,12 @@ function render() {
   window.ingresosVincular?.();
   renderSummary(); renderTx(); renderFijos();
   window.renderDeudas?.();
+  window.renderSip?.();
   window.renderIngresos?.();
+  window.renderCobrar?.();
+  window.renderSuscripciones?.();
   window.renderCorreo?.();
+  window.renderCuentas?.();
 }
 
 function renderSummary() {
@@ -262,7 +278,7 @@ function renderSummary() {
   const rate = ing > 0 ? Math.round((bal / ing) * 100) : null;
 
   { const mn = monthName(month).replace(' de ', ' '); $('heroMonth').textContent = mn.charAt(0).toUpperCase() + mn.slice(1); }
-  $('heroTitle').textContent = !tx.length ? 'Tu dinero este mes' : bal >= 0 ? `Te quedan ${money(bal)} 🎉` : `Gastaste ${money(-bal)} más de lo que ingresó`;
+  $('heroTitle').textContent = !tx.length ? 'Tu dinero este mes' : bal >= 0 ? `Este mes te quedan ${money(bal)} 🎉` : `Gastaste ${money(-bal)} más de lo que ingresó`;
   $('heroSub').textContent = !tx.length
     ? 'Registra tus ingresos y gastos en la pestaña Movimientos para ver tus gráficos.'
     : `Ingresaste ${money(ing)} y gastaste ${money(gas)} en ${gastos.length} movimientos.` + (pend > 0 ? ` Te faltan pagar ${money(pend)} de gastos fijos${state.deudas.length ? ' y deudas' : ''}.` : '');
@@ -475,13 +491,13 @@ function renderTx() {
   const q = $('txSearch').value.trim().toLowerCase();
   const tx = monthTx()
     .filter(t => !q || [t.desc, t.categoria, t.medio, window.correoCuenta?.(t)].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => b.fecha.localeCompare(a.fecha));
+    .sort(masReciente);
   $('txBody').innerHTML = tx.map(t => `
     <tr>
-      <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
-      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
+      <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}${horaCorta(t) ? `<br><small class="muted">${horaCorta(t)}</small>` : ''}</td>
+      <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.cobroId ? '<span class="tag">te debía</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
-      <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
+      <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta || t.cuentaId ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
       <td class="num ${t.tipo === 'ingreso' ? 'pos' : t.tipo === 'pago' ? 'muted' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>
       <td class="num"><button class="icon" data-act="editTx" data-id="${t.id}" title="Editar">✎</button><button class="icon" data-act="deleteTx" data-id="${t.id}" title="Eliminar">✕</button></td>
     </tr>`).join('');
@@ -551,15 +567,15 @@ $('bkImport').onchange = async e => {
 };
 $('csvExport').onclick = () => {
   const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo']]
-    .concat([...state.tx].sort((a, b) => a.fecha.localeCompare(b.fecha))
-      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'ingreso' ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '']));
+  const rows = [['Fecha', 'Tipo', 'Categoría', 'Descripción', 'Medio', 'Cuenta', 'Monto', 'Fijo', 'Hora']]
+    .concat([...state.tx].sort((a, b) => masReciente(b, a))
+      .map(t => [t.fecha, t.tipo, t.categoria, t.desc, t.medio, window.correoCuenta?.(t) || '', (t.tipo === 'ingreso' ? t.monto : -t.monto).toFixed(2), t.fijoId ? 'sí' : '', horaDe(t)]));
   download(`movimientos-${todayISO()}.csv`, '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv;charset=utf-8');
 };
 $('wipe').onclick = () => {
-  if (!confirm('Esto borra TODOS tus datos de este navegador. ¿Exportaste un respaldo?')) return;
+  if (!confirm('Esto borra TODOS tus datos de la app' + (window.nube ? ', en todos tus equipos' : '') + '. ¿Exportaste un respaldo?')) return;
   if (prompt('Escribe BORRAR para confirmar') !== 'BORRAR') return;
-  localStorage.removeItem(STORE_KEY); state = load(); render(); toast('Datos borrados');
+  localStorage.removeItem(STORE_KEY); state = normalize({}); save(); render(); toast('Datos borrados');
 };
 
 if (DEMO) $('demoBanner').hidden = false;

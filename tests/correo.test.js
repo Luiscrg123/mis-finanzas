@@ -68,7 +68,7 @@ test('enlaza anotados a mano y fijos, omite propios y dólares sin tipo de cambi
   const s = estado();
   s.tx.push({ id: 'a', tipo: 'gasto', monto: 10, fecha: '2026-03-02' }, { id: 'b', tipo: 'gasto', monto: 21, fecha: '2026-03-28', fijoId: 'f' });
   const items = [g(1), g(2, { monto: 21 }), g(3, { comercio: 'PLIN-Ana M Perez S' }), g(4, { moneda: 'USD' })];
-  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, otros: 0, anulados: 0, enDolares: 1 });
+  assert.deepStrictEqual(aplicarAvisos(s, items, id), { nuevos: 0, enlazados: 2, propios: 1, otros: 0, anulados: 0, enDolares: 1, cobrados: 0 });
   s.correo.tc = 3.5;
   assert.strictEqual(aplicarAvisos(s, items, id).nuevos, 1);
   assert.strictEqual(s.tx.at(-1).monto, 35);
@@ -105,4 +105,12 @@ test('resume los movimientos que vinieron del correo por cuenta', () => {
   const r = resumenCorreo([{ correoId: 'a', cuenta: 'BCP 1234', fecha: '2026-03-02' }, { correoId: 'b', cuenta: 'BCP 1234', fecha: '2026-01-05' }, { correoId: 'c', cuenta: 'BBVA', fecha: '2026-02-01' }, { fecha: '2025-01-01' }]);
   assert.deepStrictEqual(r, { total: 3, desde: '2026-01-05', hasta: '2026-03-02', cuentas: [['BCP 1234', 2], ['BBVA', 1]] });
   assert.strictEqual(resumenCorreo([]).total, 0);
+});
+test('el script solo entrega el PDF de un correo de Sip', () => {
+  const correos = { sip: ['Sip <no-reply@servicioalcliente.sip.pe>', 'Estado.pdf'], otro: ['Sip <no-reply@otro.pe>', 'Estado.pdf'], sinpdf: ['no-reply@servicioalcliente.sip.pe', 'logo.png'] };
+  gs.Utilities = { base64Encode: x => 'b64:' + x, base64DecodeWebSafe: x => 'bytes:' + x };
+  gs.Gmail = { Users: { Messages: { get: (_, id) => ({ payload: { headers: [{ name: 'From', value: correos[id][0] }], parts: [{ filename: correos[id][1], body: { attachmentId: 'a' } }] } }),
+    Attachments: { get: () => ({ data: 'XYZ' }) } } } };
+  assert.deepStrictEqual({ ...gs.pdfDeSip('sip') }, { ok: true, pdf: 'b64:bytes:XYZ' });
+  for (const id of ['otro', 'sinpdf', '../x']) assert.strictEqual(gs.pdfDeSip(id).ok, false);
 });

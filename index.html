@@ -5,9 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
+  <section id="nuPuerta" class="puerta" hidden>
+    <span class="logo">💸</span>
+    <h1>Mis Finanzas</h1>
+    <p>Entra con tu cuenta de Google para ver tus datos. Se guardan en una carpeta privada de tu Drive que solo abre esta app.</p>
+    <button type="button" id="nuEntrar" class="primary">Entrar con Google</button>
+    <p id="nuNota" role="status"></p>
+  </section>
+  <div id="nuBarra" class="nube" hidden>
+    <span id="nuEstado" role="status"></span>
+    <button type="button" id="nuSeguir" class="primary" hidden>Seguir</button>
+    <span id="nuCuenta" class="muted"></span>
+    <button type="button" id="nuSalir">Salir</button>
+  </div>
   <header class="top">
     <h1><span class="logo">💸</span> Mis Finanzas</h1>
     <div class="month-nav">
@@ -19,10 +32,12 @@
 
   <nav class="tabs">
     <button data-tab="resumen" class="active">Resumen</button>
+    <button data-tab="cuentas">Cuentas</button>
     <button data-tab="movimientos">Movimientos</button>
     <button data-tab="ingresos">Ingresos</button>
     <button data-tab="fijos">Gastos fijos</button>
     <button data-tab="deudas">Deudas</button>
+    <button data-tab="suscripciones">Suscripciones</button>
     <button data-tab="respaldo">Respaldo</button>
   </nav>
 
@@ -55,6 +70,20 @@
         </div>
       </div>
 
+      <div class="card" id="yaFalta" hidden>
+        <h2>¿Cuánto pagaste?</h2>
+        <p class="muted">Tu iPhone avisó de estos yapeos, pero no leyó el monto.</p>
+        <ul id="yaLista" class="ya-lista"></ul>
+      </div>
+      <div class="card" id="cuResumen">
+        <div id="cuResumenLleno" hidden>
+          <div class="row-between"><h3>👛 Tu dinero ahora</h3><button type="button" id="cuVer">Ver detalle</button></div>
+          <p class="deuda-monto" id="cuResumenTotal"></p>
+          <ul id="cuResumenLista" class="legend"></ul>
+        </div>
+        <div id="cuResumenVacio" class="row-between"><span><strong>👛 ¿Cuánto dinero tienes?</strong> <span class="muted">Pon el saldo de cada cuenta y se actualiza con tus movimientos.</span></span><button type="button" id="cuEmpezar" class="primary">Agregar cuentas</button></div>
+      </div>
+
       <div class="kpis">
         <div class="kpi"><div class="kpi-ico" style="background:#dcfce7">💰</div><div><span>Ingresos</span><strong id="kpiIngresos" class="pos">S/ 0.00</strong><div class="spark" id="sparkIn"></div></div></div>
         <div class="kpi"><div class="kpi-ico" style="background:#fee2e2">🛒</div><div><span>Gastos</span><strong id="kpiGastos" class="neg">S/ 0.00</strong><div class="spark" id="sparkOut"></div></div></div>
@@ -66,6 +95,17 @@
         <h3>💳 Tus deudas</h3>
         <p id="deTotalResumen" class="deuda-total"></p>
         <div id="deProximas"></div>
+      </div>
+
+      <div class="card" id="cbResumen" hidden>
+        <h3>🤝 Te deben</h3>
+        <p id="cbResumenTotal" class="deuda-total"></p>
+        <div id="cbResumenLista"></div>
+      </div>
+
+      <div class="card" id="suResumen" hidden>
+        <h3>📺 Suscripciones por cobrar en 30 días</h3>
+        <div id="suProximas"></div>
       </div>
 
       <div class="grid3">
@@ -112,6 +152,39 @@
       <p class="muted center small-print">¿Quieres ver cómo luce con datos? <a href="?demo=1">Abrir con datos de ejemplo</a> (no toca tus datos).</p>
     </section>
 
+    <!-- CUENTAS -->
+    <section id="tab-cuentas" class="tab">
+      <div class="card" id="cuTotalCard" hidden><p class="hero-kicker">Entre todas tus cuentas tienes</p><p class="deuda-monto cuenta-total" id="cuTotal"></p></div>
+      <div id="cuLista" class="grid2"></div>
+      <div class="card" id="cuSueltos" hidden>
+        <h2>¿De qué cuenta son?</h2>
+        <p class="muted">Estos movimientos todavía no cambian el saldo correcto. Elige la cuenta de cada uno.</p>
+        <ul id="cuSueltosLista" class="legend cuenta-movs"></ul>
+      </div>
+      <div class="card">
+        <h2 id="cuTitulo">Agregar cuenta</h2>
+        <p class="muted">Escribe el saldo que ves ahora en tu banco. Desde ese momento, tus gastos lo bajan y lo que recibes lo sube.</p>
+        <div class="btn-row cuenta-sugeridas" id="cuSugeridas"></div>
+        <form id="cuForm" class="form-grid">
+          <input type="hidden" id="cuId">
+          <label>Nombre <input type="text" id="cuNombre" maxlength="30" required placeholder="Ej. BCP, Ahorros, Efectivo"></label>
+          <label>Saldo actual (S/) <input type="number" id="cuSaldo" step="0.01" required></label>
+          <details class="cuenta-claves"><summary>Qué movimientos son de esta cuenta</summary><div id="cuClaves"></div></details>
+          <div class="form-actions"><button type="submit" class="primary" id="cuGuardar">Agregar</button><button type="button" id="cuCancelar" hidden>Cancelar</button><button type="button" id="cuBorrar" class="danger" hidden>Quitar cuenta</button></div>
+        </form>
+      </div>
+      <div class="card" id="cuMoverCard" hidden>
+        <h2>Pasar dinero entre tus cuentas</h2>
+        <p class="muted">Úsalo para retiros en cajero o traslados que tu banco no avisa por correo. No cuenta como gasto ni como ingreso.</p>
+        <form id="cuMover" class="form-grid">
+          <label>De <select id="cuDe" required></select></label>
+          <label>A <select id="cuA" required></select></label>
+          <label>Monto (S/) <input type="number" id="cuMonto" step="0.01" min="0.01" required></label>
+          <div class="form-actions"><button type="submit" class="primary">Pasar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- MOVIMIENTOS -->
     <section id="tab-movimientos" class="tab">
       <div class="card">
@@ -132,6 +205,7 @@
               <option>Efectivo</option><option>Débito</option><option>Crédito</option><option>Yape/Plin</option><option>Transferencia</option>
             </select>
           </label>
+          <label id="txCuentaCampo" hidden>Cuenta <select id="txCuenta"></select></label>
           <div class="form-actions">
             <input type="hidden" id="txId">
             <button type="submit" class="primary" id="txSubmit">Agregar</button>
@@ -157,6 +231,23 @@
     <!-- INGRESOS -->
     <section id="tab-ingresos" class="tab">
       <p id="inTotal" class="deuda-total"></p>
+      <div class="card" id="cbTarjeta">
+        <h2>🤝 Por cobrar</h2>
+        <p id="cbTotal" class="deuda-total" hidden></p>
+        <div id="cbLista" class="grid2 cobros" hidden></div>
+        <div id="cbVacio" class="empty"><div class="empty-art">🤝</div><p>Nadie te debe por ahora.<br><span class="muted">Anota abajo quién te debe y cuánto.</span></p></div>
+        <details id="cbPagadas" hidden><summary id="cbPagadasTitulo"></summary><div id="cbPagadasLista" class="grid2 cobros"></div></details>
+        <h3 class="cobro-alta">Anotar lo que me deben</h3>
+        <p class="muted">Sus yapeos y Plin que lleguen de tu correo desde hoy se descuentan solos y entran como ingreso. Los demás pagos los anotas con "Me pagó".</p>
+        <form id="cbForm" class="form-grid">
+          <label class="wide">Quién te debe <input type="text" id="cbNombre" maxlength="60" list="cbNombres" autocomplete="off" required placeholder="Nombre y apellido, como en Yape o Plin"></label>
+          <datalist id="cbNombres"></datalist>
+          <label>Cuánto (S/) <input type="number" id="cbMonto" step="0.01" min="0.01" required></label>
+          <label>Por qué <input type="text" id="cbConcepto" maxlength="60" placeholder="Opcional"></label>
+          <label>Categoría <select id="cbCategoria"></select></label>
+          <div class="form-actions"><button type="submit" class="primary">Anotar</button></div>
+        </form>
+      </div>
       <div class="card">
         <h2>Ingresos fijos del mes</h2>
         <div class="table-wrap" id="inTabla">
@@ -170,7 +261,7 @@
       </div>
       <div class="card">
         <h2>Quiénes te pagan</h2>
-        <p class="muted">De tu correo solo entran como ingreso los yapeos de estas personas y de tus ingresos fijos. Los demás no se cuentan.</p>
+        <p class="muted">De tu correo solo entran como ingreso los yapeos y Plin de estas personas, de tus ingresos fijos y de quienes te deben, hasta que terminen de pagarte. Los demás no se cuentan.</p>
         <div class="form-grid">
           <label class="wide">Nombres, separados por comas <input type="text" id="inPagadores" maxlength="200" placeholder="Ej. Eva Rojas, Juan Paz"></label>
           <label>Contar desde <input type="date" id="inDesdeCorreo"></label>
@@ -227,12 +318,19 @@
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
         <h2>Cargar estado de cuenta Sip</h2>
-        <p class="muted">Elige el PDF que Sip te envía cada mes. Agrega tus compras una por una y el recibo por pagar. El archivo se lee en este navegador; ni el PDF ni la clave se guardan o se envían.</p>
+        <p class="muted">Agrega tus compras una por una y el recibo por pagar. El PDF se abre en este navegador; el archivo no se guarda.<span data-sin-nube> La clave tampoco.</span><span data-con-nube hidden> La clave se escribe una sola vez y queda en tu Drive privado.</span></p>
+        <form id="siCorreo" class="form-grid" hidden>
+          <p id="siCorreoTexto" class="wide"></p>
+          <label>Clave del PDF (tu DNI) <input type="password" id="siClaveCorreo" inputmode="numeric" autocomplete="off" required></label>
+          <div class="form-actions"><button type="submit" class="primary" id="siTraer">Cargar desde mi correo</button></div>
+        </form>
+        <p class="muted">También puedes elegir el archivo:</p>
         <form id="siForm" class="form-grid">
           <label class="wide">PDF del estado de cuenta <input type="file" id="siPdf" accept="application/pdf,.pdf" required></label>
-          <label>Clave del PDF (tu DNI) <input type="password" id="siClave" inputmode="numeric" autocomplete="off" required></label>
+          <label id="siClaveCampo">Clave del PDF (tu DNI) <input type="password" id="siClave" inputmode="numeric" autocomplete="off" required></label>
           <div class="form-actions"><button type="submit" class="primary" id="siLeer">Cargar</button></div>
         </form>
+        <p id="siRecordada" class="muted" hidden>Tu clave ya está guardada: cuando llegue un estado nuevo a tu correo, las compras entran solas. <button type="button" id="siOlvidar">Olvidar clave</button></p>
         <p id="siNota" role="status"></p>
       </div>
       <div class="card">
@@ -262,11 +360,35 @@
       </div>
     </section>
 
+    <!-- SUSCRIPCIONES -->
+    <section id="tab-suscripciones" class="tab">
+      <p id="suTotal" class="deuda-total"></p>
+      <div class="card">
+        <h2>Tus suscripciones</h2>
+        <p class="muted">Salen de los cobros y correos que lee la app. Marcar "Ya la cancelé" no la cancela en el servicio: sirve para avisarte si te vuelve a cobrar.</p>
+        <div id="suLista" class="grid2"></div>
+        <div id="suVacio" class="empty"><div class="empty-art">📺</div><p>Aún no veo suscripciones.<br><span class="muted">Conecta tu correo en Respaldo o anota una abajo.</span></p></div>
+        <details id="suViejas" hidden><summary id="suViejasTitulo"></summary><div id="suViejasLista" class="grid2"></div></details>
+      </div>
+      <div class="card">
+        <h2>Anotar una suscripción</h2>
+        <p class="muted">Para las que no avisan por correo, o una promoción gratis que luego empieza a cobrar.</p>
+        <form id="suForm" class="form-grid">
+          <label class="wide">Nombre <input type="text" id="suNombre" maxlength="60" required placeholder="Ej. Música Premium"></label>
+          <label>Monto <input type="number" id="suMonto" step="0.01" min="0.01" placeholder="Si lo sabes"></label>
+          <label>Moneda <select id="suMoneda"><option value="PEN">Soles</option><option value="USD">Dólares</option><option value="EUR">Euros</option></select></label>
+          <label>Cobra <select id="suCada"><option value="mes">Cada mes</option><option value="anio">Cada año</option></select></label>
+          <label>Próximo cobro <input type="date" id="suFecha" required></label>
+          <div class="form-actions"><button type="submit" class="primary">Guardar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- RESPALDO -->
     <section id="tab-respaldo" class="tab">
       <div class="card" id="correoCard">
         <h2>Movimientos desde tu correo</h2>
-        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
+        <p class="muted">Agrega solos los avisos que te llegan por Gmail: consumos con tarjeta BCP, yapeos que recibes en el BCP, pagos con QR y Plin del BBVA, los avisos del BBVA que reenvíe tu iPhone, el recibo de tu tarjeta Sip y los avisos de crédito del BCP.</p>
         <div class="form-grid">
           <label class="wide">Tu nombre completo <input type="text" id="coNombre" maxlength="80" autocomplete="name" placeholder="Para no contar lo que te envías entre tus cuentas"></label>
           <label>Leer desde <input type="date" id="coDesde"></label>
@@ -298,7 +420,7 @@
           </div>
         </div>
         <div id="coActualizar" hidden>
-          <p><strong>Actualiza el script para traer también tus deudas y los yapeos que recibes.</strong> Es una sola vez y la dirección no cambia:</p>
+          <p><strong>Actualiza el script para traer también tus deudas, tus suscripciones, los yapeos y Plin que recibes y el PDF de tu tarjeta Sip.</strong> Es una sola vez y la dirección no cambia:</p>
           <ol>
             <li><button type="button" id="coCodigoNuevo">Copiar código nuevo</button></li>
             <li>Abre tu proyecto en <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, borra lo que hay en <strong>Código.gs</strong>, pega el código y guarda.</li>
@@ -310,7 +432,8 @@
       </div>
       <div class="card">
         <h2>Dónde están tus datos</h2>
-        <p>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se suben a GitHub ni a ningún servidor. Si conectas tu correo, la app solo consulta el script de tu propia cuenta de Google para traer los avisos. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
+        <p data-con-nube hidden>Tus datos se guardan en una <strong>carpeta privada de tu Google Drive</strong> que solo abre esta app. Los ves en cualquier equipo donde entres con la misma cuenta. En este navegador solo quedan, cifrados, los cambios que aún no llegan a tu Drive. Si quitas el acceso de la app en tu cuenta de Google, esa carpeta se borra: exporta antes un respaldo cifrado.</p>
+        <p data-sin-nube>Tus movimientos se guardan <strong>solo en este navegador</strong> (localStorage). No se suben a GitHub ni a ningún servidor. Si conectas tu correo, la app solo consulta el script de tu propia cuenta de Google para traer los avisos. Si borras los datos del navegador o cambias de equipo, los pierdes: exporta un respaldo cifrado con regularidad.</p>
       </div>
       <div class="card">
         <h2>Respaldo cifrado</h2>
@@ -333,10 +456,15 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=10"></script>
-  <script src="correo.js?v=10"></script>
-  <script src="deudas.js?v=10"></script>
-  <script src="sip.js?v=10"></script>
-  <script src="ingresos.js?v=10"></script>
+  <script src="hora.js?v=23"></script>
+  <script src="nube.js?v=23"></script>
+  <script src="app.js?v=23"></script>
+  <script src="cobrar.js?v=23"></script>
+  <script src="correo.js?v=23"></script>
+  <script src="deudas.js?v=23"></script>
+  <script src="ingresos.js?v=23"></script>
+  <script src="suscripciones.js?v=23"></script>
+  <script src="sip.js?v=23"></script>
+  <script src="cuentas.js?v=23"></script>
 </body>
 </html>

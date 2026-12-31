@@ -1,16 +1,24 @@
 /* Mis Finanzas: lector de avisos bancarios. Se instala en TU cuenta de Google (script.google.com).
  * Solo lee avisos del BCP, del BBVA y de Sip. A quien envíe la clave le devuelve fecha, monto, comercio, medio y cuenta (banco y 4 últimos dígitos),
- * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. No abre archivos adjuntos.
+ * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. Entrega el PDF del estado de cuenta de Sip tal como llegó, sin abrirlo: sigue protegido con tu clave.
+ * También lee los avisos del BBVA que tu iPhone te reenvía a ti mismo con los asuntos de DEL_IPHONE, y devuelve su texto.
+ * De los correos de suscripciones de FUENTES devuelve servicio, fecha y monto.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 4; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 7; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
 const DE_SIP = 'no-reply@servicioalcliente.sip.pe';
 const DE_CREDITO_BCP = 'estadodecuenta@notificacionesbcp.com.pe';
+/* Asuntos que usa el atajo del iPhone. Solo valen en correos enviados desde esta misma cuenta. */
+const DEL_IPHONE = /^(plin recibido|compra bbva|aviso (bbva|yape|interbank|sip))$/i;
 const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consumo OR devolución OR recepción)) OR ' +
   '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)) OR ' +
-  '(from:' + DE_SIP + ' subject:"estado de cuenta") OR (from:' + DE_CREDITO_BCP + ' subject:credito))';
+  '(from:' + DE_SIP + ' subject:"estado de cuenta") OR (from:' + DE_CREDITO_BCP + ' subject:credito) OR ' +
+  '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire") OR ' +
+  '(in:sent from:me subject:("plin recibido" OR "compra bbva" OR "aviso bbva" OR "aviso yape" OR "aviso interbank" OR "aviso sip")))';
+/* Correos que avisan un cobro o un vencimiento de suscripción. */
+const FUENTES = /@(?:[\w-]+\.)*(?:stripe|godaddy|capcut)\.com$/;
 
 function doGet() { return ContentService.createTextOutput('Mis Finanzas: conector activo.'); }
 
@@ -20,7 +28,7 @@ function doPost(e) {
     const p = JSON.parse(e.postData.contents);
     if (CLAVE.length < 32 || p.clave !== CLAVE) r = { ok: false, error: 'clave' };
     else {
-      try { r = leer(p); }
+      try { r = p.pdf ? pdfDeSip(String(p.pdf)) : leer(p); }
       catch (err) { r = { ok: false, error: 'gmail', detalle: String((err && err.message) || err).slice(0, 200) }; } // solo lo ve quien tiene la clave
     }
   } catch (err) { r = { ok: false, error: 'interno' }; }
@@ -32,13 +40,25 @@ function leer(p) {
   const opciones = { q: CONSULTA + ' after:' + desde, maxResults: POR_PAGINA };
   if (p.pagina) opciones.pageToken = String(p.pagina);
   const lista = Gmail.Users.Messages.list('me', opciones);
-  const items = [], deudas = [];
+  const items = [], deudas = [], avisos = [], notis = [];
   let sinLeer = 0;
   (lista.messages || []).forEach(function (m) {
     const msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
     const cab = {};
     (msg.payload.headers || []).forEach(function (h) { cab[h.name.toLowerCase()] = h.value; });
     const de = (/<([^>]+)>/.exec(cab.from || '') || [null, cab.from || ''])[1].trim().toLowerCase();
+    if (DEL_IPHONE.test((cab.subject || '').trim())) {
+      /* La etiqueta SENT solo la tiene lo que salió de esta cuenta: nadie más puede inventar un ingreso. */
+      if ((msg.labelIds || []).indexOf('SENT') < 0) return;
+      /* La app interpreta el texto, así un banco nuevo no obliga a volver a pegar este script. */
+      const texto = aTexto(cuerpo(msg.payload)).slice(0, 400);
+      if (texto) notis.push({ id: m.id, asunto: cab.subject.trim().toLowerCase(), texto: texto, fecha: fechaDe('', Number(msg.internalDate)) });
+      return;
+    }
+    if (FUENTES.test(de)) {
+      interpretarSuscripcion(aTexto(cuerpo(msg.payload)), Number(msg.internalDate)).forEach(function (a, i) { a.id = m.id + '-' + i; avisos.push(a); });
+      return;
+    }
     if (de === DE_SIP || de === DE_CREDITO_BCP) {
       const deuda = interpretarDeuda(aTexto(cuerpo(msg.payload)), de, Number(msg.internalDate));
       if (deuda) { deuda.id = m.id; deudas.push(deuda); } else sinLeer++;
@@ -48,7 +68,21 @@ function leer(p) {
     const op = interpretar(aTexto(cuerpo(msg.payload)), Number(msg.internalDate));
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
-  return { ok: true, version: VERSION, items: items, deudas: deudas, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+  return { ok: true, version: VERSION, items: items, deudas: deudas, avisos: avisos, notis: notis, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+}
+
+/* Solo entrega el PDF de un correo de Sip; con cualquier otro correo responde que no hay. */
+function pdfDeSip(id) {
+  if (!/^[\w-]{1,64}$/.test(id)) return { ok: false, error: 'pdf' };
+  const msg = Gmail.Users.Messages.get('me', id, { format: 'full' });
+  const de = (msg.payload.headers || []).filter(function (h) { return h.name.toLowerCase() === 'from'; })[0];
+  const correo = de ? (/<([^>]+)>/.exec(de.value) || [null, de.value])[1].trim().toLowerCase() : '';
+  const partes = [];
+  (function recorrer(x) { partes.push(x); (x.parts || []).forEach(recorrer); })(msg.payload);
+  const p = partes.filter(function (x) { return x.body && x.body.attachmentId && /\.pdf$/i.test(x.filename || ''); })[0];
+  if (correo !== DE_SIP || !p) return { ok: false, error: 'pdf' };
+  const datos = Gmail.Users.Messages.Attachments.get('me', id, p.body.attachmentId).data;
+  return { ok: true, pdf: Utilities.base64Encode(typeof datos === 'string' ? Utilities.base64DecodeWebSafe(datos) : datos) };
 }
 
 function cuerpo(parte) {
@@ -132,4 +166,24 @@ function interpretar(texto, ms) {
     return op(m, 'gasto', c && /créd/i.test(c[2]) ? 'Crédito' : 'Débito', c ? c[1] : 'Pago con QR');
   }
   return null;
+}
+
+/* Prueba por terminar (Stripe), renovación automática (GoDaddy) o suscripción por vencer (CapCut). */
+function interpretarSuscripcion(texto, ms) {
+  const monedas = { 'S/': 'PEN', 'US$': 'USD', '$': 'USD', '€': 'EUR', '£': 'GBP' };
+  const num = function (s) { return Number(s.replace(/,/g, '')); };
+  const iso = function (a, m, d) { return a + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2); };
+  let m = /free trial for (.+?) with .+? will end soon\.? You have an upcoming payment on ([A-Z][a-z]+) (\d{1,2}), (\d{4})/.exec(texto);
+  if (m) {
+    const mes = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(m[2].slice(0, 3)) + 1;
+    const p = /will be charged (S\/|US\$|\$|€|£) ?(\d[\d,]*(?:\.\d{1,2})?) every (month|year)\b/.exec(texto);
+    return mes ? [{ tipo: 'prueba', servicio: m[1].slice(0, 60), fecha: iso(m[4], mes, m[3]), monto: p ? num(p[2]) : null, moneda: p ? monedas[p[1]] : null,
+      cada: p ? (p[3] === 'year' ? 'anio' : 'mes') : null, recibido: ms }] : [];
+  }
+  const out = [], re = /([a-z0-9-]+(?:\.[a-z]{2,})+) (\d+) años? Se renueva automáticamente el (\d{2})\/(\d{2})\/(\d{4}) por (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/gi;
+  while ((m = re.exec(texto))) out.push({ tipo: 'renueva', servicio: m[1].toLowerCase().slice(0, 60), fecha: iso(m[5], m[4], m[3]), monto: num(m[7]), moneda: monedas[m[6]], cada: m[2] === '1' ? 'anio' : null, recibido: ms });
+  if (out.length) return out;
+  m = /Your (.{2,40}?) subscription will expire (?:tomorrow|in (\d+) days?)/i.exec(texto);
+  if (m) return [{ tipo: 'vence', servicio: m[1], fecha: new Date(ms + (Number(m[2] || 1) * 24 - 5) * 3600 * 1000).toISOString().slice(0, 10), monto: null, moneda: null, cada: null, recibido: ms }];
+  return [];
 }

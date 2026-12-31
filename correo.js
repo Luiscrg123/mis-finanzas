@@ -76,7 +76,7 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
 /* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
-const LECTOR = 2;
+const LECTOR = 3;
 function interpretarNotificacion(n) {
   const num = s => Number(s.replace(/,/g, '')), base = { id: n.id, fecha: n.fecha };
   let m = /(?:^|Plin\s*!?[^\p{L}\d]*)(\p{L}[\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(n.texto);
@@ -116,6 +116,29 @@ function leerListaYape(n) {
   }
   return items;
 }
+/* Pantalla "¡Yapeaste!" que manda el atajo al pagar. Lleva el mismo id que ese pago en la lista, así no se repite.
+ * El iPhone puede leer 'S/ 1' como 'sI 1', y a veces no lee el monto: entonces devuelve { sinMonto } para pedirlo, en vez de adivinar. */
+const horaYape = (h, min, ap) => String(Number(h) % 12 + (/p/i.test(ap) ? 12 : 0)).padStart(2, '0') + min;
+function leerConstanciaYape(n) {
+  const texto = n.texto.replace(/\s+/g, ' ').replace(/^.*?Yapeaste ?!?/i, '').replace(/M[aá]s en Yape.*$/i, '');
+  const f = new RegExp('(\\d{1,2} (?:de )?(?:' + MESES.join('|') + ')[a-z]*\\.?,?(?: (?:de )?\\d{4})?)\\D{0,8}(\\d{1,2}):(\\d{2}) ?([ap])\\.? ?m\\b', 'i').exec(texto);
+  if (!f) return null;
+  const MONTO = /(?:^|[^\p{L}\d])(?:[S5$] ?[/|]|S ?[Il]|S1(?= )) ?(\d{1,3}(?:,\d{3})+|\d+)(\.\d{1,2})?(?![\d.,]*\d)/iu, m = MONTO.exec(texto.replace(f[0], ' ~ '));
+  const nombre = texto.slice(0, f.index).replace(MONTO, ' ').replace(/^[^\p{L}\d]+/u, ''), limpio = nombre.replace(/[^\p{L}\d.)]+$/u, '').replace(/(\.{2,}|…)$/, '').trim();
+  if (!/\p{L}{2}/u.test(limpio)) return null;
+  const fecha = fechaYape(f[1].toLowerCase(), n.fecha), hora = horaYape(f[2], f[3], f[4]), monto = m ? Number(m[1].replace(/,/g, '') + (m[2] || '')) : 0;
+  const x = { fecha, comercio: ((/\bPlin\b/i.test(n.texto) ? 'PLIN-' : '') + limpio).slice(0, 80), ...(nombre.includes('*') && { persona: true }) };
+  return monto > 0 ? pagoYape(x, hora, monto) : { sinMonto: true, id: `sinmonto-${fecha}-${hora}`, hora, ...x };
+}
+const pagoYape = ({ fecha, comercio, persona }, hora, monto) => ({ id: `yape-${fecha}-${hora}-g${Math.round(monto * 100)}`, tipo: 'gasto', medio: 'Yape/Plin', cuenta: 'BCP', moneda: 'PEN', monto, fecha, comercio, ...(persona && { persona }) });
+
+/* Pagos a los que todavía les falta el monto: se quitan los que ya entraron por la lista, el BCP o a mano con su monto. */
+function porCompletar(s, nuevos) {
+  const c = s.correo, ids = [...c.ignorados, ...[...s.tx, ...(s.ajenos || [])].flatMap(t => [t.correoId, t.yapeId])].filter(Boolean);
+  const todos = [...new Map([...(c.sinMonto || []), ...nuevos].map(x => [x.id, x])).values()];
+  return todos.filter(x => !ids.some(i => i === x.id || i.startsWith(`yape-${x.fecha}-${x.hora}-g`)) && !esPropio('PLIN-' + x.comercio.replace(/^PLIN-/, ''), c.nombre)
+    && !parejaYape(s.tx.filter(t => t.tipo !== 'ingreso' && t.comercio), { ...x, id: 'yape-', cuenta: 'BCP', persona: true }));
+}
 function fechaYape(dia, hoy) {
   if (dia === 'hoy') return hoy;
   if (dia === 'ayer') return new Date(Date.parse(hoy) - DIA).toISOString().slice(0, 10);
@@ -141,8 +164,8 @@ function unirYape(t, x) {
 
 /* Sin contar los correos sin aviso, que salen al ejecutar el atajo a mano. */
 function leerNotificaciones(notis) {
-  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), leidas = con.map(n => n.asunto === 'aviso yape' ? leerListaYape(n) : [interpretarNotificacion(n)].filter(Boolean));
-  return { items: leidas.flat(), sinLeer: leidas.filter(l => !l.length).length };
+  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), leidas = con.map(n => n.asunto === 'aviso yape' ? (/Yapeaste/i.test(n.texto) ? [leerConstanciaYape(n)].filter(Boolean) : leerListaYape(n)) : [interpretarNotificacion(n)].filter(Boolean));
+  return { items: leidas.flat().filter(x => !x.sinMonto), sinMonto: leidas.flat().filter(x => x.sinMonto), sinLeer: leidas.filter(l => !l.length).length };
 }
 
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
@@ -230,7 +253,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerNotificaciones, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -299,7 +322,7 @@ if (typeof document !== 'undefined') {
       const desde = Math.floor((ultima ? ultima - 7 * DIA : Date.parse(inicial + 'T00:00:00-05:00')) / 1000);
       const lectura = [url, clave, desde].join('|');
       /* Si la lectura anterior se cortó, sigue donde quedó. */
-      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], avisos: [], deudas: [], pagina: null, leidos: 0, sinLeer: 0 };
+      if (avance?.lectura !== lectura) avance = { lectura, inicio: Date.now(), items: [], sinMonto: [], avisos: [], deudas: [], pagina: null, leidos: 0, sinLeer: 0 };
       const av = avance;
       do {
         const r = await pedirConPausas({ clave, desde, pagina: av.pagina });
@@ -312,18 +335,20 @@ if (typeof document !== 'undefined') {
         }
         const deudas = Array.isArray(r.deudas) ? r.deudas : [];
         const notis = leerNotificaciones(Array.isArray(r.notis) ? r.notis : []);
-        r.items = [...r.items, ...notis.items]; r.sinLeer = (r.sinLeer || 0) + notis.sinLeer;
+        r.items = [...r.items, ...notis.items]; r.sinLeer = (r.sinLeer || 0) + notis.sinLeer; av.sinMonto.push(...notis.sinMonto);
         av.items.push(...r.items); av.deudas.push(...deudas); av.avisos.push(...(r.avisos || [])); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + deudas.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);
       avance = null;
       const r = agregar(av.items), deudas = window.deudasDelCorreo?.(av.deudas) || '';
+      const faltaban = (state.correo.sinMonto || []).length;
+      state.correo.sinMonto = porCompletar(state, av.sinMonto);
       window.suscripcionesAvisos?.(av.avisos);
       state.correo.ultima = av.inicio;
       state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios, otros: r.otros };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
-      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, r.cobrados && `${r.cobrados} ${r.cobrados === 1 ? 'pago' : 'pagos'} de lo que te deben`, deudas].filter(Boolean).join(', ');
+      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, r.cobrados && `${r.cobrados} ${r.cobrados === 1 ? 'pago' : 'pagos'} de lo que te deben`, state.correo.sinMonto.length > faltaban && 'un yapeo al que le falta el monto', deudas].filter(Boolean).join(', ');
       if (manual || hay) toast(hay ? hay + ' desde tu correo' : 'Todo al día');
       window.sipTraer?.();
     } catch (err) {
@@ -345,7 +370,31 @@ if (typeof document !== 'undefined') {
   }
   const notaDolares = () => state.correo.pendientes.length ? `${state.correo.pendientes.length} en dólares sin agregar: indica el tipo de cambio.` : '';
 
+  /* Yapeos cuyo monto no leyó el iPhone: se completan con un número. */
+  function renderSinMonto() {
+    const l = demo ? [] : state.correo.sinMonto || [];
+    $('yaFalta').hidden = !l.length;
+    if ($('yaLista').contains(document.activeElement) && document.activeElement.value) return;
+    $('yaLista').innerHTML = l.map(x => `<li><form class="ya-form" data-id="${esc(x.id)}"><span>${esc(nombreComercio(x.comercio))}<br><span class="muted">${x.fecha.split('-').reverse().slice(0, 2).join('/')}, ${esc(x.hora.slice(0, 2))}:${esc(x.hora.slice(2))}</span></span>
+      <input type="number" inputmode="decimal" step="0.01" min="0.01" required placeholder="S/" aria-label="Monto pagado a ${esc(nombreComercio(x.comercio))}"><button type="submit" class="primary">Guardar</button><button type="button" class="icon" data-ya="quitar" title="Descartar" aria-label="Descartar">✕</button></form></li>`).join('');
+  }
+  $('yaLista').addEventListener('submit', e => {
+    e.preventDefault();
+    const x = (state.correo.sinMonto || []).find(x => x.id === e.target.dataset.id), monto = Math.round(parseFloat(e.target.querySelector('input').value) * 100) / 100;
+    if (!x || !(monto > 0)) return;
+    document.activeElement?.blur();
+    agregar([pagoYape(x, x.hora, monto)]);
+    state.correo.ignorados.push(x.id); state.correo.sinMonto = porCompletar(state, []);
+    save(); render(); renderCorreo(); toast('Yapeo guardado');
+  });
+  $('yaLista').addEventListener('click', e => {
+    if (!e.target.closest('[data-ya=quitar]')) return;
+    state.correo.ignorados.push(e.target.closest('form').dataset.id); state.correo.sinMonto = porCompletar(state, []);
+    save(); renderCorreo();
+  });
+
   window.renderCorreo = () => {
+    renderSinMonto();
     const c = state.correo, conectado = !!c.url;
     $('coPasos').hidden = conectado; $('coEstado').hidden = !conectado;
     $('coActualizar').hidden = !conectado || !c.ultima || c.script >= SCRIPT_ACTUAL;

@@ -28,8 +28,8 @@ test('lee la lista fila por fila o por columnas', () => {
   assert.deepStrictEqual(lee(cabeza + 'Leo Gil* Ayer 10:11 p. m. —S/ 1,040.00 Eva 28 dic. 2025, 1:05 am - S/ 2.00 Gil 30 dic 1:05 am - S/ 2.00').items.map(x => [x.monto, x.fecha]), [[1040, '2026-03-05'], [2, '2025-12-28'], [2, '2025-12-30']]);
 });
 test('si las piezas no calzan, no adivina', () => {
-  assert.deepStrictEqual(lee(cabeza + 'Leo - S/ 40.00 Rosa - S/ 30.00 Ayer 9:41 pm'), { items: [], sinLeer: 1 });
-  assert.deepStrictEqual(lee(cabeza + 'Leo Hoy 1:00 am Rosa Hoy 2:00 am Gil Hoy 3:00 am - S/ 40.00'), { items: [], sinLeer: 1 });
+  assert.deepStrictEqual(lee(cabeza + 'Leo - S/ 40.00 Rosa - S/ 30.00 Ayer 9:41 pm'), { items: [], sinMonto: [], sinLeer: 1 });
+  assert.deepStrictEqual(lee(cabeza + 'Leo Hoy 1:00 am Rosa Hoy 2:00 am Gil Hoy 3:00 am - S/ 40.00'), { items: [], sinMonto: [], sinLeer: 1 });
   assert.strictEqual(lee('Buscar en Yape Ayer 9:41 pm - S/ 30.00 Rosa - S/ 5.00 Ayer 9:00 pm').items[0].comercio, 'Rosa'); // fila cortada arriba
   assert.strictEqual(lee('Enviado desde mi iPhone').sinLeer, 0);
 });
@@ -69,4 +69,28 @@ test('tolera lo que la captura lee mal sin repetir el movimiento', () => {
   const mal = lee('2:53 Ocultar movimientos A BCP - Rojas Paz Eva S/ 80.00 Hoy 12:07 am . . * Leo Gil - S/ 40.00 Ayer 10:11 pm Do MITO').items;
   assert.deepStrictEqual(mal, bien); assert.ok(bien[1].persona);
   const sin = lee(cabeza + 'Leo Gil - S/ 40.00 Ayer 10:11 pm').items; assert.strictEqual(sin[0].id, bien[1].id);
+});
+const { porCompletar, pagoYape } = require('../correo.js');
+const PIE = ' CÓDIGO DE SEGURIDAD DATOS DE LA TRANSACCIÓN Nro. de celular Destino Nro. de operación Más en Yape Nuevo Yapea en cuotas Compra S/ 50 después < Compartir 2 4 *** *** 000 Yape 123';
+const constancia = (medio, monto = '') => lee(`2:16 ¡Yapeaste! ${monto}${medio}${PIE}`);
+test('lee la constancia y es el mismo pago que en la lista', () => {
+  const { items, sinMonto } = constancia('Leo Gil* • 5 mar. 2026 | O 10:11 p.m.', 'S/ 40 ');
+  const [enLista] = lee(cabeza + 'Leo Gil* - S/ 40.00 Ayer 10:11 pm').items;
+  assert.deepStrictEqual(items, [enLista]); assert.strictEqual(sinMonto.length, 0);
+  assert.deepStrictEqual(['S/ 1,250.50 ', 'S/7 ', 'S/ 3.5 '].map(m => constancia('Tienda Sol • 5 mar. 2026 | 1:05 am', m).items[0].monto), [1250.5, 7, 3.5]);
+  assert.deepStrictEqual(['sI 1 ', 'S| 40.00 ', 'S1 40 '].map(m => constancia('Leo Gil* • 5 mar. 2026 | O 2:16 p.m.', m).items.map(x => [x.monto, x.comercio]).flat()), [[1, 'Leo Gil'], [40, 'Leo Gil'], [40, 'Leo Gil']]);
+  assert.strictEqual(constancia('Tienda Sol').sinLeer, 1);
+});
+test('si falta el monto lo pide, y deja de pedirlo cuando el pago ya entró', () => {
+  const { items, sinMonto } = constancia('Leo Gil* • 5 mar. 2026 | O 10:11 p.m.');
+  assert.deepStrictEqual([items.length, sinMonto[0].hora, sinMonto[0].fecha, sinMonto[0].comercio], [0, '2211', '2026-03-05', 'Leo Gil']);
+  const z = estado(), otro = constancia('Leo Gil* • 5 mar. 2026 | O 10:11 p.m.', 'sI 1 ').items; // el segundo correo del mismo pago sí trae el monto
+  aplicar(z, [...otro, ...otro]); assert.deepStrictEqual([z.tx.length, porCompletar(z, sinMonto).length], [1, 0]);
+  const s = estado(); assert.strictEqual(porCompletar(s, [...sinMonto, ...sinMonto]).length, 1);
+  aplicar(s, [correo(1, 'OTRA TIENDA', 5)]); assert.strictEqual(porCompletar(s, sinMonto).length, 1);
+  aplicar(s, [pagoYape(sinMonto[0], sinMonto[0].hora, 40)]); aplicar(s, lee(cabeza + 'Leo Gil* - S/ 40.00 Ayer 10:11 pm').items);
+  assert.deepStrictEqual([s.tx.length, porCompletar(s, sinMonto).length], [2, 0]);
+  const b = estado(); aplicar(b, [correo(1, 'PK TIENDA', 16.5)]);
+  assert.strictEqual(porCompletar(b, constancia('Pk Tienda • 5 mar. 2026 | 9:57 p.m.').sinMonto).length, 0);
+  assert.strictEqual(porCompletar(b, constancia('Ana Maria Perez Soto • 5 mar. 2026 | 9:57 p.m.').sinMonto).length, 0); // traslado propio
 });

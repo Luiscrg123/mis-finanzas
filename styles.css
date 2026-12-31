@@ -182,3 +182,9 @@ body.cerrado > :not(.puerta):not(#toast) { display: none !important; }
 .cuenta-claves summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 .cuenta-claves label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
 @media (max-width: 400px) { #cuLista { grid-template-columns: 1fr; } }
+
+/* Yapeos a los que les falta el monto */
+.ya-lista { list-style: none; margin: 0; padding: 0; }
+.ya-form { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.ya-form > span { flex: 1; min-width: 0; }
+.ya-form input { width: 96px; }

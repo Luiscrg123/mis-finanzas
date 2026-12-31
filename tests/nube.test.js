@@ -35,3 +35,8 @@ test('el mismo correo leído en dos equipos queda una vez', () => {
   assert.strictEqual(s.deudas[0].recibos.length, 2);
   assert.ok(s.deudas[0].comprasAnotadas);
 });
+test('la misma cuenta puesta en dos equipos no suma dos veces', () => {
+  const s = sinRepetir({ deudas: [], tx: [{ id: '1', cuentaId: 'c2' }], ajenos: [{ id: 'aj', cuentaId: 'c2' }], cuentas: [{ id: 'c1', nombre: 'BCP', saldo: 10 }, { id: 'c2', nombre: 'bcp ', saldo: 9 }, { id: 'c3', nombre: 'BBVA', saldo: 1 }] });
+  assert.deepStrictEqual(s.cuentas.map(c => c.id), ['c1', 'c3']);
+  assert.deepStrictEqual([s.tx[0].cuentaId, s.ajenos[0].cuentaId], ['c1', 'c1']);
+});

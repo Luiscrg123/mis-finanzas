@@ -37,7 +37,7 @@ function fusionar(base, local, remoto) {
   return local;
 }
 
-/* Dos equipos pueden haber leído el mismo correo por separado: queda un solo movimiento y una sola tarjeta. */
+/* Dos equipos pueden haber leído el mismo correo por separado: queda un solo movimiento, una sola tarjeta y una sola cuenta. */
 function sinRepetir(s) {
   const tarjetas = new Map(), cambio = {};
   const deudas = s.deudas.filter(d => {
@@ -58,7 +58,15 @@ function sinRepetir(s) {
     const otro = t.correoId && porCorreo.get(t.correoId);
     if (t.correoId && (!otro || (t.deudaId && !otro.deudaId))) porCorreo.set(t.correoId, t);
   }
-  return { ...s, deudas, tx: s.tx.filter(t => !t.correoId || porCorreo.get(t.correoId) === t) };
+  /* La misma cuenta puesta en dos equipos sumaría dos veces su saldo: queda la que ya estaba en Drive. */
+  const porNombre = new Map(), otraCuenta = {};
+  const cuentas = (s.cuentas || []).filter(c => {
+    const k = c.nombre.trim().toUpperCase(), queda = porNombre.get(k);
+    if (!queda) { porNombre.set(k, c); return true; }
+    otraCuenta[c.id] = queda.id; return false;
+  });
+  for (const t of [...s.tx, ...(s.ajenos || [])]) if (otraCuenta[t.cuentaId]) t.cuentaId = otraCuenta[t.cuentaId];
+  return { ...s, deudas, cuentas, tx: s.tx.filter(t => !t.correoId || porCorreo.get(t.correoId) === t) };
 }
 
 if (typeof module !== 'undefined') module.exports = { iguales, fusionar, sinRepetir };

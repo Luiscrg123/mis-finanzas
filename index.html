@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 <body>
   <header class="top">
@@ -19,6 +19,7 @@
 
   <nav class="tabs">
     <button data-tab="resumen" class="active">Resumen</button>
+    <button data-tab="cuentas">Cuentas</button>
     <button data-tab="movimientos">Movimientos</button>
     <button data-tab="ingresos">Ingresos</button>
     <button data-tab="fijos">Gastos fijos</button>
@@ -54,6 +55,15 @@
             <path d="M48 80 l8 0 l0 8" fill="none" stroke="#16a34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
+      </div>
+
+      <div class="card" id="cuResumen">
+        <div id="cuResumenLleno" hidden>
+          <div class="row-between"><h3>👛 Tu dinero ahora</h3><button type="button" id="cuVer">Ver detalle</button></div>
+          <p class="deuda-monto" id="cuResumenTotal"></p>
+          <ul id="cuResumenLista" class="legend"></ul>
+        </div>
+        <div id="cuResumenVacio" class="row-between"><span><strong>👛 ¿Cuánto dinero tienes?</strong> <span class="muted">Pon el saldo de cada cuenta y se actualiza con tus movimientos.</span></span><button type="button" id="cuEmpezar" class="primary">Agregar cuentas</button></div>
       </div>
 
       <div class="kpis">
@@ -124,6 +134,39 @@
       <p class="muted center small-print">¿Quieres ver cómo luce con datos? <a href="?demo=1">Abrir con datos de ejemplo</a> (no toca tus datos).</p>
     </section>
 
+    <!-- CUENTAS -->
+    <section id="tab-cuentas" class="tab">
+      <div class="card" id="cuTotalCard" hidden><p class="hero-kicker">Entre todas tus cuentas tienes</p><p class="deuda-monto cuenta-total" id="cuTotal"></p></div>
+      <div id="cuLista" class="grid2"></div>
+      <div class="card" id="cuSueltos" hidden>
+        <h2>¿De qué cuenta son?</h2>
+        <p class="muted">Estos movimientos todavía no cambian el saldo correcto. Elige la cuenta de cada uno.</p>
+        <ul id="cuSueltosLista" class="legend cuenta-movs"></ul>
+      </div>
+      <div class="card">
+        <h2 id="cuTitulo">Agregar cuenta</h2>
+        <p class="muted">Escribe el saldo que ves ahora en tu banco. Desde ese momento, tus gastos lo bajan y lo que recibes lo sube.</p>
+        <div class="btn-row cuenta-sugeridas" id="cuSugeridas"></div>
+        <form id="cuForm" class="form-grid">
+          <input type="hidden" id="cuId">
+          <label>Nombre <input type="text" id="cuNombre" maxlength="30" required placeholder="Ej. BCP, Ahorros, Efectivo"></label>
+          <label>Saldo actual (S/) <input type="number" id="cuSaldo" step="0.01" required></label>
+          <details class="cuenta-claves"><summary>Qué movimientos son de esta cuenta</summary><div id="cuClaves"></div></details>
+          <div class="form-actions"><button type="submit" class="primary" id="cuGuardar">Agregar</button><button type="button" id="cuCancelar" hidden>Cancelar</button><button type="button" id="cuBorrar" class="danger" hidden>Quitar cuenta</button></div>
+        </form>
+      </div>
+      <div class="card" id="cuMoverCard" hidden>
+        <h2>Pasar dinero entre tus cuentas</h2>
+        <p class="muted">Úsalo para retiros en cajero o traslados que tu banco no avisa por correo. No cuenta como gasto ni como ingreso.</p>
+        <form id="cuMover" class="form-grid">
+          <label>De <select id="cuDe" required></select></label>
+          <label>A <select id="cuA" required></select></label>
+          <label>Monto (S/) <input type="number" id="cuMonto" step="0.01" min="0.01" required></label>
+          <div class="form-actions"><button type="submit" class="primary">Pasar</button></div>
+        </form>
+      </div>
+    </section>
+
     <!-- MOVIMIENTOS -->
     <section id="tab-movimientos" class="tab">
       <div class="card">
@@ -144,6 +187,7 @@
               <option>Efectivo</option><option>Débito</option><option>Crédito</option><option>Yape/Plin</option><option>Transferencia</option>
             </select>
           </label>
+          <label id="txCuentaCampo" hidden>Cuenta <select id="txCuenta"></select></label>
           <div class="form-actions">
             <input type="hidden" id="txId">
             <button type="submit" class="primary" id="txSubmit">Agregar</button>
@@ -386,12 +430,13 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="app.js?v=16"></script>
-  <script src="cobrar.js?v=16"></script>
-  <script src="correo.js?v=16"></script>
-  <script src="deudas.js?v=16"></script>
-  <script src="ingresos.js?v=16"></script>
-  <script src="suscripciones.js?v=16"></script>
-  <script src="sip.js?v=16"></script>
+  <script src="app.js?v=18"></script>
+  <script src="cobrar.js?v=18"></script>
+  <script src="correo.js?v=18"></script>
+  <script src="deudas.js?v=18"></script>
+  <script src="ingresos.js?v=18"></script>
+  <script src="suscripciones.js?v=18"></script>
+  <script src="sip.js?v=18"></script>
+  <script src="cuentas.js?v=18"></script>
 </body>
 </html>

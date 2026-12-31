@@ -199,6 +199,8 @@ if (typeof document !== 'undefined') {
   /* Al cambiar quién paga o desde cuándo, se vuelve a leer desde el inicio: lo omitido no se guardó. */
   window.correoReleer = () => { otraVez = sincronizando; state.correo.ultima = 0; avance = null; save(); renderCorreo(); sincronizar(false); };
 
+  window.correoLeer = () => sincronizar(false);
+
   async function pedir(cuerpo) {
     /* text/plain evita la verificación previa de CORS, que Apps Script no admite. */
     let r;
@@ -272,6 +274,7 @@ if (typeof document !== 'undefined') {
     const c = state.correo;
     const todos = [...new Map([...c.pendientes, ...items].filter(itemValido).map(x => [x.id, x])).values()];
     const r = aplicarAvisos(state, todos, uid);
+    window.cuentasAnotar?.(todos);
     const vistos = new Set([...c.ignorados, ...state.tx.map(t => t.correoId)]);
     c.pendientes = c.tc > 0 ? [] : todos.filter(x => x.moneda === 'USD' && !vistos.has(x.id) && !esPropio(x.comercio, c.nombre));
     return r;

@@ -52,6 +52,8 @@ function normalize(s) {
     ingresos: Array.isArray(s.ingresos) ? s.ingresos : [],
     cobrar: Array.isArray(s.cobrar) ? s.cobrar : [],
     suscripciones: { avisos: [], manuales: [], ajustes: {}, ...s.suscripciones },
+    cuentas: Array.isArray(s.cuentas) ? s.cuentas : [],
+    ajenos: Array.isArray(s.ajenos) ? s.ajenos : [],
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
   };
@@ -139,11 +141,12 @@ $('txForm').onsubmit = e => {
     const t = state.tx.find(x => x.id === id);
     const antes = t.categoria;
     if (t.tipo === 'pago' && data.tipo === 'gasto') data.tipo = 'pago';
-    Object.assign(t, data);
+    Object.assign(t, data); window.cuentasDeForm?.(t);
     window.correoAlEditar?.(t, antes);
     toast('Movimiento actualizado');
   } else {
-    state.tx.push({ id: uid(), ...data });
+    const t = { id: uid(), ...data }; window.cuentasDeForm?.(t);
+    state.tx.push(t);
     toast(data.tipo === 'ingreso' ? 'Ingreso registrado' : 'Gasto registrado');
   }
   save(); resetTxForm(); if (DEMO) $('demoBanner').hidden = false;
@@ -159,12 +162,14 @@ function resetTxForm() {
   $('txSubmit').textContent = 'Agregar';
   $('txCancel').hidden = true;
   fillCats($('txCategoria'), $('txTipo').value);
+  window.cuentasCampo?.();
 }
 function editTx(id) {
   const t = state.tx.find(x => x.id === id); if (!t) return;
   const tipo = t.tipo === 'pago' ? 'gasto' : t.tipo; // pago de tarjeta cuyas compras ya se anotaron: ver deudas.js
   $('txId').value = t.id; $('txTipo').value = tipo; fillCats($('txCategoria'), tipo, t.categoria);
   $('txFecha').value = t.fecha; $('txMonto').value = t.monto; $('txDesc').value = t.desc; $('txMedio').value = t.medio;
+  window.cuentasCampo?.(t);
   $('txSubmit').textContent = 'Guardar cambios'; $('txCancel').hidden = false;
   $('txForm').scrollIntoView({ behavior: 'smooth' });
 }
@@ -253,6 +258,7 @@ function render() {
   window.renderCobrar?.();
   window.renderSuscripciones?.();
   window.renderCorreo?.();
+  window.renderCuentas?.();
 }
 
 function renderSummary() {
@@ -266,7 +272,7 @@ function renderSummary() {
   const rate = ing > 0 ? Math.round((bal / ing) * 100) : null;
 
   { const mn = monthName(month).replace(' de ', ' '); $('heroMonth').textContent = mn.charAt(0).toUpperCase() + mn.slice(1); }
-  $('heroTitle').textContent = !tx.length ? 'Tu dinero este mes' : bal >= 0 ? `Te quedan ${money(bal)} 🎉` : `Gastaste ${money(-bal)} más de lo que ingresó`;
+  $('heroTitle').textContent = !tx.length ? 'Tu dinero este mes' : bal >= 0 ? `Este mes te quedan ${money(bal)} 🎉` : `Gastaste ${money(-bal)} más de lo que ingresó`;
   $('heroSub').textContent = !tx.length
     ? 'Registra tus ingresos y gastos en la pestaña Movimientos para ver tus gráficos.'
     : `Ingresaste ${money(ing)} y gastaste ${money(gas)} en ${gastos.length} movimientos.` + (pend > 0 ? ` Te faltan pagar ${money(pend)} de gastos fijos${state.deudas.length ? ' y deudas' : ''}.` : '');
@@ -485,7 +491,7 @@ function renderTx() {
       <td>${esc(t.fecha.slice(8))}/${esc(t.fecha.slice(5, 7))}</td>
       <td class="desc">${esc(t.desc || '—')}${t.fijoId || t.ingresoId ? '<span class="tag">fijo</span>' : ''}${t.deudaId ? '<span class="tag">deuda</span>' : ''}${t.cobroId ? '<span class="tag">te debía</span>' : ''}${t.tipo === 'pago' ? '<span class="tag">no suma como gasto</span>' : ''}</td>
       <td>${chip(t.categoria)}</td>
-      <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
+      <td>${METHOD_ICON[t.medio] || ''} ${esc(t.medio)}${t.cuenta || t.cuentaId ? `<br><small class="muted">${esc(window.correoCuenta?.(t) || t.cuenta)}</small>` : ''}</td>
       <td class="num ${t.tipo === 'ingreso' ? 'pos' : t.tipo === 'pago' ? 'muted' : 'neg'}">${t.tipo === 'ingreso' ? '+' : '−'}${money(t.monto)}</td>
       <td class="num"><button class="icon" data-act="editTx" data-id="${t.id}" title="Editar">✎</button><button class="icon" data-act="deleteTx" data-id="${t.id}" title="Eliminar">✕</button></td>
     </tr>`).join('');

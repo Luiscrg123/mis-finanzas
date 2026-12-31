@@ -160,3 +160,14 @@ td.desc { white-space: normal; }
 @media (max-width: 400px) { .cobros { grid-template-columns: 1fr; } }
 #cbResumen .top-amt { color: var(--pos); } .cobros .avance { margin-bottom: 6px; }
 .cobros .tag, .cobros .legend .val { white-space: nowrap; } .cobros .legend li { gap: 6px; }
+
+/* Cuentas */
+.cuenta-total { font-size: 32px; margin: 0; }
+.cuenta-movs li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cuenta-movs .val { white-space: nowrap; }
+.cuenta-movs select { max-width: 150px; }
+.cuenta-sugeridas { margin: 0 0 12px; }
+.cuenta-claves { grid-column: 1 / -1; }
+.cuenta-claves summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.cuenta-claves label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+@media (max-width: 400px) { #cuLista { grid-template-columns: 1fr; } }

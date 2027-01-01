@@ -2,7 +2,7 @@
 /* En qué se va el dinero del día a día: gastos hormiga, snacks, salidas a comer, entretenimiento y pareja.
  * Los avisos dicen el lugar y el monto, no el producto. Lo que no se puede deducir se pregunta una vez por lugar y se recuerda.
  * Es otra forma de ver los mismos gastos: no cambia su categoría ni crea movimientos.
- * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario }; en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
+ * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario, nombres: { destino: nombre que le puso } }; en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
 (() => {
   const nodo = typeof module !== 'undefined';
   const reconoce = nodo ? require('./correo.js').esPagador : esPagador;
@@ -19,7 +19,7 @@
   };
   /* Los grupos que crea el usuario van antes de "Otros". Sus nombres se guardan con sus datos, no en el código. */
   const destinosDe = h => {
-    const { otros, ...fijos } = DESTINOS;
+    const { otros, ...fijos } = Object.fromEntries(Object.entries(DESTINOS).map(([k, [i, n, c]]) => [k, [i, h.nombres?.[k] || n, c]]));
     return { ...fijos, ...Object.fromEntries((h.grupos || []).map(g => [g.id, ['🏷️', g.nombre, '#7c3aed']])), otros };
   };
   const APARTE = ['Deudas', 'Suscripciones', 'Publicidad', 'Vivienda', 'Servicios'];
@@ -94,7 +94,7 @@
   function recortes(s, hoy) {
     const desde = new Date(Date.parse(hoy) - 29 * 86400000).toISOString().slice(0, 10);
     const l = diarios(s, '').filter(t => t.fecha >= desde && t.fecha <= hoy && !(esPersona(t) && esDePareja(t, s.habitos))).map(t => ({ t, d: destinoDe(t, s.habitos).d }));
-    return ['snacks', 'comer', 'ocio'].map(k => ({ nombre: DESTINOS[k][1], mes: suma(l.filter(x => x.d === k).map(x => x.t)) })).filter(x => x.mes > 0).sort((a, b) => b.mes - a.mes);
+    return ['snacks', 'comer', 'ocio'].map(k => ({ nombre: destinosDe(s.habitos)[k][1], mes: suma(l.filter(x => x.d === k).map(x => x.t)) })).filter(x => x.mes > 0).sort((a, b) => b.mes - a.mes);
   }
 
   if (nodo) { module.exports = { mesesConGastos, destinoDe, esDePareja, analizar, recortes }; return; }
@@ -141,7 +141,7 @@
 
     $('haGrupos').innerHTML = Object.entries(destinosDe(h)).filter(([k]) => a.grupos[k].tx.length).map(([k, [icono, nombre, color]]) => {
       const x = a.grupos[k], c = cambio(x.total, antes.grupos[k].total);
-      return `<div class="card"><div class="row-between"><h3>${icono} ${esc(nombre)}</h3>${Object.hasOwn(DESTINOS, k) ? '' : `<button type="button" class="icon" data-hquitar="${esc(k)}" title="Quitar grupo" aria-label="Quitar el grupo ${esc(nombre)}">✕</button>`}</div><p class="deuda-monto">${money(x.total)} <small>${Math.round(x.total / a.total * 100)}% del día a día</small></p>
+      return `<div class="card"><div class="row-between"><h3>${icono} ${esc(nombre)}</h3><span><button type="button" class="icon" data-hnombre="${esc(k)}" title="Cambiar nombre" aria-label="Cambiar el nombre de ${esc(nombre)}">✎</button>${Object.hasOwn(DESTINOS, k) ? '' : `<button type="button" class="icon" data-hquitar="${esc(k)}" title="Quitar grupo" aria-label="Quitar el grupo ${esc(nombre)}">✕</button>`}</span></div><p class="deuda-monto">${money(x.total)} <small>${Math.round(x.total / a.total * 100)}% del día a día</small></p>
         <div class="avance"><div style="width:${x.total / a.total * 100}%;background:${color}"></div></div>
         ${c || x.probable ? `<p class="kpi-note">${c ? c + aLaFecha + '. ' : ''}${x.probable ? `${money(x.probable)} es probable, por el tipo de tienda y el monto.` : ''}</p>` : ''}
         <details data-hgrupo="${esc(k)}"${abiertos.has(k) ? ' open' : ''}><summary>Ver ${nVeces(x.tx.length)}</summary><ul class="legend habito-lista">${orden(x.tx).map(t => filaTx(t, k)).join('')}</ul></details></div>`;
@@ -174,7 +174,17 @@
     t.pareja = !esDePareja(t, state.habitos);
     save(); render();
   });
+  /* Solo cambia el nombre: el id es el mismo, así que lo ya clasificado se mantiene. */
+  function renombrar(id) {
+    const h = state.habitos, todos = destinosDe(h); if (!Object.hasOwn(todos, id)) return;
+    const nombre = (prompt('Nuevo nombre:', todos[id][1]) || '').trim().slice(0, 40); if (!nombre || nombre === todos[id][1]) return;
+    if (Object.entries(todos).some(([k, x]) => k !== id && limpio(x[1]) === limpio(nombre))) return toast('Ya hay una etiqueta con ese nombre');
+    const g = h.grupos.find(x => x.id === id);
+    if (g) g.nombre = nombre; else h.nombres[id] = nombre;
+    save(); render(); toast('Nombre cambiado');
+  }
   $('haGrupos').addEventListener('click', e => {
+    const editar = e.target.closest('[data-hnombre]')?.dataset.hnombre; if (editar) return renombrar(editar);
     const id = e.target.closest('[data-hquitar]')?.dataset.hquitar, h = state.habitos, g = id && h.grupos.find(x => x.id === id);
     if (!g || !confirm(`¿Quitar el grupo "${g.nombre}"? Sus compras se mantienen y te volveré a preguntar qué son.`)) return;
     h.grupos = h.grupos.filter(x => x !== g);

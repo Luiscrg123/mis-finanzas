@@ -106,7 +106,7 @@ Pruebas: `node --test tests/*.test.js`
 - El usuario elige qué etiquetas cuentan como gasto hormiga, sin límite de monto. De inicio: snacks y salir a comer.
 - Lo que no reconoce lo pregunta una vez por lugar o persona y lo recuerda. El usuario puede crear sus propios grupos; sus nombres quedan en sus datos, no en el repo.
 - No entran gastos fijos, deudas, vivienda, servicios ni publicidad. No cambia la categoría de ningún movimiento.
-- Lo de la pareja se reconoce por su nombre y apellido en Yape o Plin. Una salida marcada con ❤️ suma también en su propio grupo.
+- Mi pareja suma solo las compras que el usuario marca con ❤️, que siguen sumando también en su etiqueta.
 
 ## Publicar en GitHub Pages
 

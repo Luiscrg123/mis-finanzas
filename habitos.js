@@ -2,11 +2,10 @@
 /* En qué se va el dinero del día a día: gastos hormiga, snacks, salidas a comer, entretenimiento y pareja.
  * Los avisos dicen el lugar y el monto, no el producto. Lo que no se puede deducir se pregunta una vez por lugar y se recuerda.
  * Es otra forma de ver los mismos gastos: no cambia su categoría ni crea movimientos.
- * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario, nombres: { destino: nombre que le puso }, hormiga: { destino: si cuenta como gasto hormiga } };
- * tope: en una tienda, hasta ese monto es un snack y lo demás es mercado. en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
+ * state.habitos = { tope, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario, nombres: { destino: nombre que le puso }, hormiga: { destino: si cuenta como gasto hormiga } };
+ * tope: en una tienda, hasta ese monto es un snack y lo demás es mercado. En un movimiento, t.destino (anotados a mano) y t.pareja (marcado con corazón). */
 (() => {
   const nodo = typeof module !== 'undefined';
-  const reconoce = nodo ? require('./correo.js').esPagador : esPagador;
 
   const SERVICIO = nodo ? require('./suscripciones.js').SERVICIO : window.SERVICIO_SUSCRIPCION;
 
@@ -70,12 +69,6 @@
     return { d: ['Alimentación', 'Otros'].includes(t.categoria) ? null : 'otros', probable: false };
   }
 
-  /* Lo enviado a la pareja se reconoce por nombre y apellido; una salida juntos se marca en esa compra. */
-  function esDePareja(t, h) {
-    if (typeof t.pareja === 'boolean') return t.pareja;
-    return h.pareja.trim().split(/\s+/).length >= 2 && !!t.comercio && reconoce(h.pareja, t.comercio.replace(/^Plin a /, ''));
-  }
-
   const porLugar = l => {
     const m = new Map();
     for (const t of l) m.set(lugar(t), [...(m.get(lugar(t)) || []), t]);
@@ -84,29 +77,30 @@
 
   /* hastaDia: para comparar un mes en curso con los mismos días del anterior. */
   function analizar(s, mes, hastaDia = 31) {
-    const h = s.habitos, filas = diarios(s, mes).filter(t => Number(t.fecha.slice(8)) <= hastaDia).map(t => ({ t, ...destinoDe(t, h), pareja: esDePareja(t, h) }));
+    const h = s.habitos, filas = diarios(s, mes).filter(t => Number(t.fecha.slice(8)) <= hastaDia).map(t => ({ t, ...destinoDe(t, h) }));
     const de = f => filas.filter(f).map(x => x.t);
     /* Hormiga es lo que está en las etiquetas que el usuario eligió, sin importar el monto. Cada compra está en una sola. */
-    const claveHormiga = x => x.pareja && esPersona(x.t) ? 'pareja' : x.d || 'dudas';
-    const porEtiqueta = Object.fromEntries([...Object.keys(destinosDe(h)), 'dudas', 'pareja'].map(k => [k, suma(de(x => claveHormiga(x) === k))]));
+    const claveHormiga = x => x.d || 'dudas';
+    const porEtiqueta = Object.fromEntries([...Object.keys(destinosDe(h)), 'dudas'].map(k => [k, suma(de(x => claveHormiga(x) === k))]));
     const hormiga = de(x => esHormiga(h, claveHormiga(x)));
     const grupos = Object.fromEntries(Object.keys(destinosDe(h)).map(d => {
-      const tx = de(x => x.d === d && !(x.pareja && esPersona(x.t)));
+      const tx = de(x => x.d === d);
       return [d, { tx, total: suma(tx), probable: suma(de(x => x.d === d && x.probable)) }];
     }));
-    const pareja = de(x => x.pareja), dudas = de(x => !x.d && !x.pareja);
+    /* Solo lo que el usuario marcó con corazón. Es otra vista: esas compras siguen en su etiqueta. */
+    const pareja = de(x => x.t.pareja === true), dudas = de(x => !x.d);
     return { total: suma(de(() => true)), veces: filas.length, hormiga: { tx: hormiga, total: suma(hormiga), lugares: porLugar(hormiga), porEtiqueta }, grupos,
-      pareja: { tx: pareja, total: suma(pareja), enviado: suma(pareja.filter(esPersona)) }, dudas: { total: suma(dudas), lugares: porLugar(dudas) } };
+      pareja: { tx: pareja, total: suma(pareja) }, dudas: { total: suma(dudas), lugares: porLugar(dudas) } };
   }
 
   /* Lo que se puede bajar, en los últimos 30 días y de mayor a menor. Cada gasto está en un solo grupo. Lo usa el plan de deudas. */
   function recortes(s, hoy) {
     const desde = new Date(Date.parse(hoy) - 29 * 86400000).toISOString().slice(0, 10);
-    const l = diarios(s, '').filter(t => t.fecha >= desde && t.fecha <= hoy && !(esPersona(t) && esDePareja(t, s.habitos))).map(t => ({ t, d: destinoDe(t, s.habitos).d }));
+    const l = diarios(s, '').filter(t => t.fecha >= desde && t.fecha <= hoy).map(t => ({ t, d: destinoDe(t, s.habitos).d }));
     return ['snacks', 'comer', 'ocio'].map(k => ({ nombre: destinosDe(s.habitos)[k][1], mes: suma(l.filter(x => x.d === k).map(x => x.t)) })).filter(x => x.mes > 0).sort((a, b) => b.mes - a.mes);
   }
 
-  if (nodo) { module.exports = { mesesConGastos, destinoDe, esDePareja, analizar, recortes }; return; }
+  if (nodo) { module.exports = { mesesConGastos, destinoDe, analizar, recortes }; return; }
   window.recortesPosibles = () => recortes(state, todayISO());
 
   /* ---- Conexión con app.js ---- */
@@ -118,10 +112,11 @@
     return `<select data-hdestino="${esc(t.id)}" aria-label="Qué es ${esc(lugar(t))}">${regla ? '' : '<option value="">¿Qué es?</option>'}${Object.entries(destinosDe(state.habitos)).map(([k, [i, n]]) => `<option value="${esc(k)}"${k === regla ? ' selected' : ''}>${i} ${esc(n)}</option>`).join('')}
       <option value="tienda"${regla === 'tienda' ? ' selected' : ''}>🏪 Tienda: según el monto</option><option value="nuevo">➕ Crear un grupo...</option></select>`;
   };
-  const filaTx = (t, d) => {
-    const p = esDePareja(t, state.habitos);
-    return `<li><span>${dia(t.fecha)} · ${esc(t.desc || t.categoria)}</span><span class="val">${money(t.monto)}</span>${p && esPersona(t) ? '' : selector(t, d)}<button type="button" class="icon" data-hpareja="${esc(t.id)}" aria-pressed="${p}" title="Con mi pareja" aria-label="Con mi pareja">${p ? '❤️' : '🤍'}</button></li>`;
-  };
+  const corazon = t => `<button type="button" class="icon" data-hpareja="${esc(t.id)}" aria-pressed="${t.pareja === true}" title="Con mi pareja" aria-label="Con mi pareja">${t.pareja === true ? '❤️' : '🤍'}</button>`;
+  const filaTx = (t, d) => `<li><span>${dia(t.fecha)} · ${esc(t.desc || t.categoria)}</span><span class="val">${money(t.monto)}</span>${selector(t, d)}${corazon(t)}</li>`;
+  /* Un lugar sin identificar: con varias compras, cada una lleva su corazón. */
+  const filaDuda = l => `<li><span>${esc(l.nombre)} <span class="muted">${l.veces > 1 ? `${l.veces} veces` : dia(l.tx[0].fecha)}</span></span><span class="val">${money(l.total)}</span>${selector(l.tx[0])}${l.veces === 1 ? corazon(l.tx[0])
+    : `<details data-hgrupo="${esc('duda ' + l.nombre)}"${abiertos.has('duda ' + l.nombre) ? ' open' : ''}><summary>Marcar con 🤍 cada compra</summary><ul class="legend">${orden(l.tx).map(t => `<li><span>${dia(t.fecha)}</span><span class="val">${money(t.monto)}</span>${corazon(t)}</li>`).join('')}</ul></details>`}</li>`;
   const orden = l => [...l].sort(masReciente);
   const cambio = (ahora, antes) => !antes ? '' : ahora === antes ? 'Igual que el mes pasado' : `${money(Math.abs(ahora - antes))} ${ahora > antes ? 'más' : 'menos'} que el mes pasado`;
 
@@ -137,7 +132,7 @@
 
     const g = a.hormiga, comparar = cambio(g.total, antes.hormiga.total);
     $('haHormiga').textContent = $('haResumenTotal').textContent = money(g.total);
-    const etiquetas = Object.entries({ ...destinosDe(h), dudas: ['❔', 'Sin identificar'], pareja: ['❤️', 'Enviado a mi pareja'] });
+    const etiquetas = Object.entries({ ...destinosDe(h), dudas: ['❔', 'Sin identificar'] });
     const elegidas = etiquetas.filter(([k]) => esHormiga(h, k)).map(([, [, n]]) => n);
     $('haHormigaNota').textContent = `${nVeces(g.tx.length)} en ${elegidas.length ? elegidas.join(', ') : 'ninguna etiqueta: elige cuáles cuentan'}.` + (comparar ? ` ${comparar}${aLaFecha}.` : '')
       + (dias >= 7 && g.total ? ` A este ritmo, en un año serían unos ${money(Math.round(g.total / dias * 365))}.` : '');
@@ -154,7 +149,7 @@
 
     $('haDudas').hidden = !a.dudas.lugares.length;
     $('haDudasTotal').textContent = `${money(a.dudas.total)} sin identificar. El aviso del banco no dice qué compraste: elige una vez y se recuerda para ese lugar o persona.`;
-    $('haDudasLista').innerHTML = a.dudas.lugares.map(l => `<li><span>${esc(l.nombre)} <span class="muted">${l.veces > 1 ? `${l.veces} veces` : dia(l.tx[0].fecha)}</span></span><span class="val">${money(l.total)}</span>${selector(l.tx[0])}</li>`).join('');
+    $('haDudasLista').innerHTML = a.dudas.lugares.map(filaDuda).join('');
 
     $('haGrupos').innerHTML = Object.entries(destinosDe(h)).filter(([k]) => a.grupos[k].tx.length).map(([k, [icono, nombre, color]]) => {
       const x = a.grupos[k], c = cambio(x.total, antes.grupos[k].total);
@@ -164,11 +159,10 @@
         <details data-hgrupo="${esc(k)}"${abiertos.has(k) ? ' open' : ''}><summary>Ver ${nVeces(x.tx.length)}</summary><ul class="legend habito-lista">${orden(x.tx).map(t => filaTx(t, k)).join('')}</ul></details></div>`;
     }).join('');
 
-    const p = a.pareja, salidas = Math.round((p.total - p.enviado) * 100) / 100;
+    const p = a.pareja;
     $('haParejaTotal').textContent = money(p.total);
-    $('haParejaNota').textContent = p.total ? [p.enviado && `${money(p.enviado)} que le enviaste`, salidas && `${money(salidas)} en compras que marcaste con ❤️`].filter(Boolean).join(' y ') + '.' + (salidas ? ' Esas compras también suman en su propio grupo.' : '') : 'Escribe su nombre para reconocer lo que le envías, y toca 🤍 en las salidas que pagaste para los dos.';
+    $('haParejaNota').textContent = p.total ? `${nVeces(p.tx.length)} que marcaste con ❤️. También suman en su propia etiqueta.` : 'Toca 🤍 en las compras que hiciste con tu pareja o para tu pareja: salidas, regalos, lo que sea. Aparecerán aquí.';
     $('haParejaLista').innerHTML = orden(p.tx).map(t => filaTx(t, destinoDe(t, h).d)).join('');
-    if (document.activeElement !== $('haPareja')) $('haPareja').value = h.pareja;
   };
 
   /* Devuelve el id del grupo, o '' si se cancela. Un nombre que ya existe no se repite. */
@@ -193,7 +187,7 @@
   };
   document.addEventListener('click', e => {
     const t = buscar(e.target.closest('[data-hpareja]')?.dataset.hpareja); if (!t) return;
-    t.pareja = !esDePareja(t, state.habitos);
+    t.pareja = t.pareja !== true;
     save(); render();
   });
   /* Solo cambia el nombre: el id es el mismo, así que lo ya clasificado se mantiene. */
@@ -214,18 +208,13 @@
     state.tx.forEach(t => { if (t.destino === id) delete t.destino; });
     save(); render();
   });
-  $('haGrupos').addEventListener('toggle', e => { const k = e.target.dataset?.hgrupo; if (k) abiertos[e.target.open ? 'add' : 'delete'](k); }, true);
+  for (const id of ['haGrupos', 'haDudasLista']) $(id).addEventListener('toggle', e => { const k = e.target.dataset?.hgrupo; if (k) abiertos[e.target.open ? 'add' : 'delete'](k); }, true);
   $('haTope').onchange = e => { const n = parseFloat(e.target.value); if (n > 0) state.habitos.tope = n; e.target.blur(); save(); render(); };
-  $('haPareja').onchange = e => {
-    const v = e.target.value.trim(); state.habitos.pareja = v; save(); render();
-    if (v && v.split(/\s+/).length < 2) toast('Escribe nombre y apellido');
-  };
   $('haVer').onclick = () => document.querySelector('[data-tab=habitos]').click();
   $('haMeses').onclick = e => { const k = e.target.closest('[data-hmes]')?.dataset.hmes; if (k) { month = k; render(); } };
 
   /* Ejemplos inventados para ?demo=1. */
   if (DEMO) {
-    state.habitos.pareja = 'Persona Ejemplo';
     const hoy = todayISO(), atras = n => new Date(Date.parse(hoy) - n * 86400000).toISOString().slice(0, 10);
     [['Bodega Demo', 3.5, 5], ['Bodega Demo', 4.2, 4], ['Bodega Demo', 2.5, 2], ['Market Demo', 6.9, 3], ['Market Demo', 48, 6], ['Pizza Demo', 42, 2], ['Cine Demo', 36, 2], ['Kiosko Demo', 5, 1], ['Kiosko Demo', 4, 3], ['Plin a Persona Ejemplo', 30, 1]]
       .forEach(([comercio, monto, n]) => state.tx.push({ id: uid(), tipo: 'gasto', fecha: atras(n), monto, categoria: 'Otros', desc: comercio, comercio, medio: 'Yape/Plin', cuenta: 'BCP', ...(comercio === 'Pizza Demo' && { pareja: true }) }));

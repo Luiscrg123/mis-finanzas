@@ -57,3 +57,11 @@ test('un grupo creado por el usuario tiene su propio total, y si se quita se vue
   assert.deepEqual([a.grupos['g-1'].total, a.dudas.total, Object.keys(a.grupos).at(-1)], [55, 0, 'otros']);
   assert.equal(analizar({ habitos: h({ reglas }), tx }, '2026-12').dudas.total, 55);
 });
+
+test('parqueo y gasolina van aparte del resto del transporte', () => {
+  const d = (c, x = {}) => destinoDe(g(c, 5, { categoria: 'Transporte', ...x }), h()).d;
+  assert.deepEqual(['Apparka Ope', 'Estacion De Servicio Ne', 'E S Prueba', 'Uber Prueba', 'Estacion Central'].map(c => d(c)), ['parqueo', 'gasolina', 'gasolina', 'movil', 'movil']);
+  assert.equal(d(undefined, { desc: 'Gasolina' }), 'gasolina');
+  assert.equal(d('Plin a Rosa Grifo P'), 'movil');
+  assert.equal(destinoDe(g('Apparka Ope', 5), h({ reglas: { 'Apparka Ope': 'movil' } })).d, 'movil');
+});

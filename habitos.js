@@ -12,6 +12,8 @@
     comer: ['🍔', 'Salir a comer', '#dc2626'],
     ocio: ['🎬', 'Entretenimiento', '#db2777'],
     mercado: ['🛒', 'Mercado y casa', '#16a34a'],
+    parqueo: ['🅿️', 'Parqueo', '#2563eb'],
+    gasolina: ['⛽', 'Gasolina', '#ca8a04'],
     movil: ['🚌', 'Transporte', '#0891b2'],
     otros: ['📦', 'Otros', '#64748b'],
   };
@@ -22,6 +24,11 @@
   };
   const APARTE = ['Deudas', 'Suscripciones', 'Publicidad', 'Vivienda', 'Servicios'];
   const POR_CATEGORIA = { 'Transporte': 'movil', 'Entretenimiento': 'ocio', 'Salud': 'otros', 'Educación': 'otros', 'Ropa': 'otros' };
+  /* Van antes que la categoría, porque el banco y la app los guardan como Transporte. */
+  const AUTO = [
+    [/APPARKA|ESTACIONAMIENTO|\b(PARKING|PARQUEO|COCHERA|PLAYA DE EST)/, 'parqueo'],
+    [/^E ?S |ESTACION DE SERV|\b(GRIFO|GASOLINA|COMBUSTIBLE|PRIMAX|REPSOL|PETROPERU)/, 'gasolina'],
+  ];
   const TEXTO = [
     [/\b(CINE|CINEPLANET|CINEMARK|STEAM|PLAYSTATION|DISCOTECA|KARAOKE|CONCIERTO)/, 'ocio'],
     [/\b(AGUA|GASEOSA|REFRESCO|BEBIDA|SNACK|GALLETA|CHOCOLATE|GOLOSINA|PAPITAS|HELADO|VENDOMATICA)/, 'snacks'],
@@ -44,6 +51,8 @@
     const regla = t.destino || (t.comercio && Object.hasOwn(h.reglas, t.comercio) ? h.reglas[t.comercio] : null);
     if (regla === 'tienda') return tienda(false);
     if (regla && Object.hasOwn(destinosDe(h), regla)) return { d: regla, probable: false };
+    const auto = !esPersona(t) && AUTO.find(([re]) => re.test(limpio(lugar(t))))?.[1];
+    if (auto) return { d: auto, probable: false };
     if (Object.hasOwn(POR_CATEGORIA, t.categoria)) return { d: POR_CATEGORIA[t.categoria], probable: false };
     if (!esPersona(t)) {
       const x = TEXTO.find(([re]) => re.test(limpio(lugar(t))))?.[1];

@@ -70,3 +70,8 @@ test('lista los meses con gastos del día a día, del más reciente al más anti
   const tx = [g('Lugar Raro', 5, { fecha: '2026-10-02' }), g('Lugar Raro', 5), g('Lugar Raro', 5), g('Renta', 9, { fecha: '2026-09-01', fijoId: 'f' })];
   assert.deepEqual(mesesConGastos({ tx }), ['2026-12', '2026-10']);
 });
+
+test('el nombre que pone el usuario se usa también en los recortes', () => {
+  const s = { habitos: h({ nombres: { comer: 'Comida fuera' } }), tx: [g('Pizza Prueba', 40)] };
+  assert.deepEqual(recortes(s, '2026-12-20'), [{ nombre: 'Comida fuera', mes: 40 }]);
+});

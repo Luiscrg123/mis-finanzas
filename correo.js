@@ -187,9 +187,12 @@ function unirYape(t, x) {
   if (esYape(x.id)) t.yapeId = x.id; else { t.yapeId = t.correoId; t.correoId = x.id; t.cuenta = x.cuenta; }
 }
 
+/* El atajo de Yape a veces captura otra pantalla que menciona "Yapeaste" (un chat, las apps abiertas). No es un pago: sin los textos de la constancia, se ignora. */
+const otraPantalla = n => n.asunto === 'aviso yape' && /Yapeaste/i.test(n.texto) && !/te envi[oó] un pago|seguridad|transacci[oó]n|en Yape/i.test(n.texto) && !leerConstanciaYape(n);
+
 /* Sin contar los correos sin aviso, que salen al ejecutar el atajo a mano. */
 function leerNotificaciones(notis) {
-  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim())), leidas = con.map(n => n.asunto === 'aviso yape' ? (/^\D{0,120}te envi[oó] un pago/i.test(n.texto.trim()) ? [leerRecibidoYape(n)].filter(Boolean) : /Yapeaste/i.test(n.texto) ? [leerConstanciaYape(n)].filter(Boolean) : leerListaYape(n)) : [interpretarNotificacion(n)].filter(Boolean));
+  const con = notis.filter(n => n && typeof n.texto === 'string' && !/^(Enviado desde mi iPhone)?$/i.test(n.texto.trim()) && !otraPantalla(n)), leidas = con.map(n => n.asunto === 'aviso yape' ? (/^\D{0,120}te envi[oó] un pago/i.test(n.texto.trim()) ? [leerRecibidoYape(n)].filter(Boolean) : /Yapeaste/i.test(n.texto) ? [leerConstanciaYape(n)].filter(Boolean) : leerListaYape(n)) : [interpretarNotificacion(n)].filter(Boolean));
   return { items: leidas.flat().filter(x => !x.sinMonto), sinMonto: leidas.flat().filter(x => x.sinMonto), sinLeer: leidas.filter(l => !l.length).length };
 }
 

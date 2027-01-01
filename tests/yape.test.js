@@ -164,3 +164,9 @@ test('un yapeo anterior al saldo no se suma aunque su correo se lea después', (
   s.cuentas[0].contados = [s.ajenos[0].id]; assert.strictEqual(saldo(s), 212.5); // el usuario pidió contarlo
   const viejo = estado(); viejo.cuentas[0].fecha = '2026-03-06'; aplicar(viejo, [x('2026-03-06T19:53:00Z')]); assert.strictEqual(saldo(viejo), 501); // saldo sin hora: como antes
 });
+test('una captura de otra pantalla se ignora sin avisar, y una constancia ilegible sí avisa', () => {
+  const r = recibe('2:42 CHAT • Ya está. " Fotos ¡Yapeaste! S/ 1 Leo Gil* 日s1dk.29261@2:16pm y Si • Texto extraído • Enviar');
+  assert.deepStrictEqual([r.items.length, r.sinMonto.length, r.sinLeer], [0, 0, 0]);
+  assert.strictEqual(recibe('2:16 ¡Yapeaste! S/ 1 Leo Gil* • 3l d1c 2O26 CÓDIGO DE SEGURIDAD DATOS DE LA TRANSACCIÓN').sinLeer, 1);
+  assert.strictEqual(recibe('2:16 ¡Yapeaste! S/ 1 Leo Gil* • 6 mar. 2026 | 2:16 pm').items.length, 1);
+});

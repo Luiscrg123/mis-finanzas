@@ -188,3 +188,11 @@ body.cerrado > :not(.puerta):not(#toast) { display: none !important; }
 .ya-form { display: flex; align-items: center; gap: 8px; padding: 8px 0; }
 .ya-form > span { flex: 1; min-width: 0; }
 .ya-form input { width: 96px; }
+
+/* En qué gasto */
+#haGrupos { align-items: start; } #haGrupos summary { cursor: pointer; color: var(--muted); font-size: 14px; margin-top: 10px; }
+.habito-lista li { flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.habito-lista li > span:first-child { flex: 1; min-width: 130px; overflow-wrap: anywhere; }
+.habito-lista select { max-width: 190px; padding: 5px 8px; font-size: 13px; }
+.habito-tope { display: block; margin-top: 12px; } .habito-tope input { width: 80px; }
+@media (max-width: 400px) { #haGrupos { grid-template-columns: 1fr; } }

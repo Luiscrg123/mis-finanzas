@@ -1,0 +1,52 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const { destinoDe, esDePareja, analizar, recortes } = require('../habitos.js');
+
+const h = (x = {}) => ({ tope: 15, pareja: '', reglas: {}, ...x });
+let n = 0;
+const g = (comercio, monto, x = {}) => ({ id: 't' + n++, tipo: 'gasto', fecha: '2026-12-10', monto, categoria: 'Otros', desc: comercio, comercio, ...x });
+
+test('deduce el destino por el lugar y, en una tienda, por el monto', () => {
+  assert.deepEqual(destinoDe(g('Market Prueba', 6), h()), { d: 'snacks', probable: true });
+  assert.deepEqual(destinoDe(g('Market Prueba', 60), h()), { d: 'mercado', probable: true });
+  assert.equal(destinoDe(g('Pizza Prueba', 30), h()).d, 'comer');
+  assert.equal(destinoDe(g('Cine Prueba Dulcer', 30), h()).d, 'ocio');
+  assert.equal(destinoDe(g('Lugar Raro', 5), h()).d, null);
+  assert.equal(destinoDe(g('Plin a Market Prueba', 5), h()).d, null);
+  assert.equal(destinoDe(g(undefined, 3, { desc: 'Botella de agua', categoria: 'Alimentación' }), h()).d, 'snacks');
+});
+
+test('lo que elige el usuario manda sobre lo deducido', () => {
+  const reglas = { 'Market Prueba': 'comer', 'Lugar Raro': 'tienda' };
+  assert.equal(destinoDe(g('Market Prueba', 6), h({ reglas })).d, 'comer');
+  assert.deepEqual(destinoDe(g('Lugar Raro', 5), h({ reglas })), { d: 'snacks', probable: false });
+  assert.equal(destinoDe(g('Lugar Raro', 50), h({ reglas })).d, 'mercado');
+  assert.equal(destinoDe(g('constructor', 5), h()).d, null);
+});
+
+test('reconoce a la pareja por nombre y apellido, o por la marca en la compra', () => {
+  const p = h({ pareja: 'Eva Rojas' });
+  assert.ok(esDePareja(g('Plin a Eva L Rojas P', 20), p));
+  assert.ok(esDePareja(g('Eva Roj*', 20, { persona: true }), p));
+  assert.ok(!esDePareja(g('Plin a Eva Paz Luna', 20), p));
+  assert.ok(!esDePareja(g('Plin a Eva Rojas', 20), h({ pareja: 'Eva' })));
+  assert.ok(!esDePareja(g('Plin a Eva Rojas', 20, { pareja: false }), p));
+  assert.ok(esDePareja(g('Pizza Prueba', 40, { pareja: true }), h()));
+});
+
+test('resume el mes sin contar dos veces lo enviado a la pareja ni incluir lo fijo', () => {
+  const s = { habitos: h({ pareja: 'Eva Rojas' }), tx: [g('Lugar Raro', 5), g('Lugar Raro', 4), g('Pizza Prueba', 40, { pareja: true }), g('Plin a Eva Rojas', 20),
+    g('Renta', 10, { fijoId: 'f' }), g('Cuota', 10, { categoria: 'Deudas' }), g('Otro Mes', 5, { fecha: '2026-11-10' }), g('Yape de X', 9, { tipo: 'ingreso' })] };
+  const a = analizar(s, '2026-12');
+  assert.equal(a.total, 69);
+  assert.deepEqual([a.hormiga.total, a.hormiga.lugares[0].veces], [9, 2]);
+  assert.deepEqual([a.pareja.total, a.pareja.enviado], [60, 20]);
+  assert.equal(a.grupos.comer.total, 40);
+  assert.equal(a.dudas.total, 9);
+  assert.equal(analizar(s, '2026-12', 9).total, 0);
+});
+
+test('los recortes cubren 30 días, sin lo no identificado y de mayor a menor', () => {
+  const s = { habitos: h(), tx: [g('Market Prueba', 6), g('Pizza Prueba', 40), g('Lugar Raro', 5), g('Pizza Prueba', 99, { fecha: '2026-11-10' })] };
+  assert.deepEqual(recortes(s, '2026-12-20'), [{ nombre: 'Salir a comer', mes: 40 }, { nombre: 'Agua, refrescos y snacks', mes: 6 }]);
+});

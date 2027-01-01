@@ -65,6 +65,10 @@ Pruebas: `node --test tests/*.test.js`
 - Cada pago es un solo movimiento. Si llega un aviso del correo que coincide, se une a la deuda en vez de duplicarse.
 - Si anotas las compras de una tarjeta una por una, marca esa opción: el pago del recibo deja de sumar como gasto.
 
+### Plan para pagar
+
+`plan.js` cruza el saldo de Cuentas con las deudas, los gastos fijos, las suscripciones y los ingresos previstos hasta fin de mes (o del siguiente, si faltan menos de 10 días). Dice si alcanza en cada fecha, cuánto abonar a la tarjeta sin bajar del mínimo y cuánto se puede gastar por día. Solo aconseja; no crea movimientos.
+
 ### Estado de cuenta Sip
 
 `sip.js` lee el PDF mensual de la tarjeta de crédito Sip dentro del navegador, con [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 (Apache 2.0, copia en `lib/pdfjs`). Con el correo conectado, el script trae el PDF tal como llegó, protegido con tu clave. Con el ingreso de Google activo, la clave se escribe una sola vez y queda en tu Drive privado; sin él, no se guarda.

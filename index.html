@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=29">
+  <link rel="stylesheet" href="styles.css?v=30">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -94,6 +94,7 @@
       <div class="card" id="deResumen" hidden>
         <h3>💳 Tus deudas</h3>
         <p id="deTotalResumen" class="deuda-total"></p>
+        <p id="plResumen" class="row-between" hidden></p>
         <div id="deProximas"></div>
       </div>
 
@@ -314,6 +315,31 @@
     <section id="tab-deudas" class="tab">
       <p id="deTotal" class="deuda-total" hidden></p>
       <div id="deAvisos"></div>
+      <div class="card plan" id="plCard" hidden>
+        <div class="row-between"><h2>🧭 Plan para pagar tus deudas</h2><span id="plEstado" class="badge"></span></div>
+        <div id="plSinSaldo"><p>Pon el saldo de tus cuentas y te digo si te alcanza para cada fecha de pago.</p><button type="button" class="primary" id="plCuentas">Poner mis saldos</button></div>
+        <div id="plLleno">
+          <p id="plTexto"></p>
+          <h3>Qué hacer</h3>
+          <ol id="plConsejos"></ol>
+          <h3>Tus fechas</h3>
+          <ul id="plFechas" class="legend"></ul>
+          <details><summary>Ajustar el plan</summary>
+            <div class="form-grid"><label>Lo mínimo que necesitas por día (S/) <input type="number" id="plDiario" inputmode="decimal" step="0.01" min="0"></label></div>
+            <p class="muted">Comida, pasajes y lo básico. El plan lo reserva antes de decirte cuánto abonar a tu tarjeta.</p>
+            <h3>Dinero que esperas recibir</h3>
+            <p class="muted">Solo para este plan. Tus pagos de cada semana o mes van en Ingresos y ya se cuentan aquí.</p>
+            <ul id="plEsperados" class="legend"></ul>
+            <form id="plForm" class="form-grid">
+              <label>De qué o de quién <input type="text" id="plNombre" maxlength="60" required></label>
+              <label>Monto (S/) <input type="number" id="plMonto" inputmode="decimal" step="0.01" min="0.01" required></label>
+              <label>Fecha <input type="date" id="plFecha" required></label>
+              <div class="form-actions"><button type="submit" class="primary">Agregar</button></div>
+            </form>
+          </details>
+          <p class="kpi-note">Se calcula con tus saldos de Cuentas, deudas, gastos fijos, suscripciones e ingresos previstos. Es una guía: confirma montos y fechas con tu banco.</p>
+        </div>
+      </div>
       <div id="deLista" class="grid2"></div>
       <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
@@ -456,15 +482,16 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="hora.js?v=29"></script>
-  <script src="nube.js?v=29"></script>
-  <script src="app.js?v=29"></script>
-  <script src="cobrar.js?v=29"></script>
-  <script src="correo.js?v=29"></script>
-  <script src="deudas.js?v=29"></script>
-  <script src="ingresos.js?v=29"></script>
-  <script src="suscripciones.js?v=29"></script>
-  <script src="sip.js?v=29"></script>
-  <script src="cuentas.js?v=29"></script>
+  <script src="hora.js?v=30"></script>
+  <script src="nube.js?v=30"></script>
+  <script src="app.js?v=30"></script>
+  <script src="cobrar.js?v=30"></script>
+  <script src="correo.js?v=30"></script>
+  <script src="deudas.js?v=30"></script>
+  <script src="ingresos.js?v=30"></script>
+  <script src="suscripciones.js?v=30"></script>
+  <script src="sip.js?v=30"></script>
+  <script src="cuentas.js?v=30"></script>
+  <script src="plan.js?v=30"></script>
 </body>
 </html>

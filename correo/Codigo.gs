@@ -133,8 +133,9 @@ function interpretarDeuda(texto, de, ms) {
   const ciclo = new RegExp(F + ' al ' + F).exec(texto);
   const vence = new RegExp('Último día de pago:? ' + F, 'i').exec(texto);
   const pago = /Pago del mes:? S\/ ?(\d[\d,]*(?:\.\d{1,2})?)/i.exec(texto);
+  const minimo = /Pago m[ií]nimo:? S\/ ?(\d[\d,]*(?:\.\d{1,2})?)/i.exec(texto);
   if (!ciclo || !vence || !pago) return null;
-  return { tipo: 'recibo', emisor: 'Sip', monto: Number(pago[1].replace(/,/g, '')), hasta: ciclo[6] + '-' + ciclo[5] + '-' + ciclo[4], vence: vence[3] + '-' + vence[2] + '-' + vence[1] };
+  return { tipo: 'recibo', emisor: 'Sip', monto: Number(pago[1].replace(/,/g, '')), minimo: minimo ? Number(minimo[1].replace(/,/g, '')) : null, hasta: ciclo[6] + '-' + ciclo[5] + '-' + ciclo[4], vence: vence[3] + '-' + vence[2] + '-' + vence[1] };
 }
 
 function interpretar(texto, ms) {

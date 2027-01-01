@@ -35,7 +35,7 @@ test('reconoce a la pareja por nombre y apellido, o por la marca en la compra', 
 });
 
 test('resume el mes sin contar dos veces lo enviado a la pareja ni incluir lo fijo', () => {
-  const s = { habitos: h({ pareja: 'Eva Rojas' }), tx: [g('Lugar Raro', 5), g('Lugar Raro', 4), g('Pizza Prueba', 40, { pareja: true }), g('Plin a Eva Rojas', 20),
+  const s = { habitos: h({ pareja: 'Eva Rojas', hormiga: { dudas: true, comer: false } }), tx: [g('Lugar Raro', 5), g('Lugar Raro', 4), g('Pizza Prueba', 40, { pareja: true }), g('Plin a Eva Rojas', 20),
     g('Renta', 10, { fijoId: 'f' }), g('Cuota', 10, { categoria: 'Deudas' }), g('Otro Mes', 5, { fecha: '2026-11-10' }), g('Yape de X', 9, { tipo: 'ingreso' })] };
   const a = analizar(s, '2026-12');
   assert.equal(a.total, 69);
@@ -74,4 +74,20 @@ test('lista los meses con gastos del día a día, del más reciente al más anti
 test('el nombre que pone el usuario se usa también en los recortes', () => {
   const s = { habitos: h({ nombres: { comer: 'Comida fuera' } }), tx: [g('Pizza Prueba', 40)] };
   assert.deepEqual(recortes(s, '2026-12-20'), [{ nombre: 'Comida fuera', mes: 40 }]);
+});
+
+test('hormiga son las etiquetas elegidas, sin límite de monto, y sus lugares suman el total', () => {
+  const grupos = [{ id: 'g-1', nombre: 'Grupo Prueba' }], reglas = { 'Otro Lugar': 'g-1' };
+  const tx = [g('Market Prueba', 6), g('Pizza Prueba', 80), g('Lugar Raro', 5), g('Plin a Eva Rojas', 4), g('Otro Lugar', 30)];
+  const ver = hormiga => analizar({ habitos: h({ pareja: 'Eva Rojas', grupos, reglas, hormiga }), tx }, '2026-12').hormiga;
+  assert.equal(ver({}).total, 86); // de inicio: snacks y salir a comer
+  const mio = ver({ comer: false, dudas: true, 'g-1': true });
+  assert.deepEqual([mio.total, mio.tx.length, mio.lugares.reduce((a, l) => a + l.total, 0)], [41, 3, 41]);
+  assert.equal(Object.values(mio.porEtiqueta).reduce((a, b) => a + b), 125);
+});
+
+test('las suscripciones entran una sola vez en su propia etiqueta', () => {
+  const tx = [g('Anthropic Claude Sub', 75, { categoria: 'Suscripciones' }), g('Openai Chatgpt Subscr', 70), g(undefined, 20, { desc: 'Musica', categoria: 'Suscripciones', fijoId: 'f' }), g('Renta', 9, { fijoId: 'r' })];
+  const a = analizar({ habitos: h({ hormiga: { suscripciones: true } }), tx }, '2026-12');
+  assert.deepEqual([a.total, a.grupos.suscripciones.total, a.grupos.suscripciones.tx.length, a.hormiga.total], [165, 165, 3, 165]);
 });

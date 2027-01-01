@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=37">
+  <link rel="stylesheet" href="styles.css?v=38">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -213,7 +213,8 @@
           <p class="deuda-monto cuenta-total" id="haHormiga"></p>
           <p class="muted" id="haHormigaNota"></p>
           <div id="haLugares"></div>
-          <label class="habito-tope">Contar como hormiga las compras de hasta S/ <input type="number" id="haTope" step="0.5" min="0.5" inputmode="decimal"></label>
+          <details id="haResto"><summary id="haRestoTitulo"></summary><div id="haRestoLista"></div></details>
+          <details class="habito-cuales"><summary>Elegir qué cuenta como gasto hormiga</summary><div id="haCuales"></div></details>
         </div>
         <div class="card" id="haDudas">
           <h2>¿Qué son estos gastos?</h2>
@@ -221,7 +222,8 @@
           <ul id="haDudasLista" class="legend habito-lista"></ul>
         </div>
         <div id="haGrupos" class="grid2"></div>
-        <p class="muted small-print">Si cambias qué es una compra, vale para todas las de ese lugar. 🤍 marca solo esa compra. Aquí no entran tus gastos fijos, deudas, suscripciones, servicios ni publicidad.</p>
+        <p class="muted small-print">Si cambias qué es una compra, vale para todas las de ese lugar. 🤍 marca solo esa compra. Aquí no entran tus gastos fijos, deudas, servicios ni publicidad.</p>
+        <label class="habito-tope muted small-print">En una tienda, contar como snack las compras de hasta S/ <input type="number" id="haTope" step="0.5" min="0.5" inputmode="decimal"> y lo demás como mercado</label>
       </div>
       <div class="card">
         <h2>❤️ Mi pareja</h2>
@@ -528,18 +530,18 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="hora.js?v=37"></script>
-  <script src="nube.js?v=37"></script>
-  <script src="app.js?v=37"></script>
-  <script src="cobrar.js?v=37"></script>
-  <script src="correo.js?v=37"></script>
-  <script src="deudas.js?v=37"></script>
-  <script src="ingresos.js?v=37"></script>
-  <script src="suscripciones.js?v=37"></script>
-  <script src="sip.js?v=37"></script>
-  <script src="cuentas.js?v=37"></script>
-  <script src="bcp.js?v=37"></script>
-  <script src="plan.js?v=37"></script>
-  <script src="habitos.js?v=37"></script>
+  <script src="hora.js?v=38"></script>
+  <script src="nube.js?v=38"></script>
+  <script src="app.js?v=38"></script>
+  <script src="cobrar.js?v=38"></script>
+  <script src="correo.js?v=38"></script>
+  <script src="deudas.js?v=38"></script>
+  <script src="ingresos.js?v=38"></script>
+  <script src="suscripciones.js?v=38"></script>
+  <script src="sip.js?v=38"></script>
+  <script src="cuentas.js?v=38"></script>
+  <script src="bcp.js?v=38"></script>
+  <script src="plan.js?v=38"></script>
+  <script src="habitos.js?v=38"></script>
 </body>
 </html>

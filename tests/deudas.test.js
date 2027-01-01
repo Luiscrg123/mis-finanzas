@@ -66,7 +66,7 @@ test('el recibo del correo crea la tarjeta, luego la actualiza y no se repite', 
   assert.deepStrictEqual([s.deudas.length, d.nombre, d.cierre, d.recibos.map(r => r.monto)], [1, 'Tarjeta Sip', 15, [200, 150]]);
   d.recibos[1].monto = 140; // corregido a mano
   assert.deepStrictEqual(D.aplicarDeudas(s, [recibo(), recibo({ id: 'r2', monto: 150, vence: '2026-03-09' })], id), { nuevas: 0, actualizadas: 0 });
-  assert.strictEqual(d.recibos[1].monto, 140);
+  assert.deepStrictEqual([d.recibos[1].monto, d.recibos[1].correoMonto], [140, 150]);
 });
 test('el recibo del correo completa la tarjeta registrada a mano y respeta las eliminadas', () => {
   const s = estado([tarjeta({ nombre: 'Tarjeta tarjeta SIP', recibos: [{ vence: '2026-02-08', monto: null }] })]);

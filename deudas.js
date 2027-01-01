@@ -143,13 +143,14 @@ function aplicarDeudas(s, items, nuevoId) {
   const recibos = validos.filter(x => x.tipo === 'recibo' && FECHA_ISO.test(x.vence) && FECHA_ISO.test(x.hasta) && Number.isFinite(x.monto) && x.monto >= 0);
   for (const x of recibos.sort((a, b) => a.vence.localeCompare(b.vence))) {
     if (s.correo.ignorados.includes(x.id)) continue;
-    const d = s.deudas.find(d => d.tipo === 'tarjeta' && nombreCoincide(d, x.emisor)), nuevo = { vence: x.vence, monto: x.monto, correoId: x.id };
+    const d = s.deudas.find(d => d.tipo === 'tarjeta' && nombreCoincide(d, x.emisor)), nuevo = { vence: x.vence, monto: x.monto, correoId: x.id, correoMonto: x.monto };
     if (!d) {
       if (!x.monto) continue;
       s.deudas.push({ id: nuevoId(), tipo: 'tarjeta', nombre: 'Tarjeta ' + x.emisor, linea: 0, cierre: +x.hasta.slice(8), dia: +x.vence.slice(8), comprasAnotadas: false, recibos: [nuevo] });
       r.nuevas++; continue;
     }
-    if (d.recibos.some(y => y.correoId === x.id)) continue; // ya aplicado: respeta lo que se haya corregido a mano
+    const ya = d.recibos.find(y => y.correoId === x.id);
+    if (ya) { ya.correoMonto = x.monto; continue; } // ya aplicado: respeta lo que se haya corregido a mano
     const mismo = d.recibos.find(y => y.vence.slice(0, 7) === x.vence.slice(0, 7));
     if (mismo) {
       if (mismo.monto !== x.monto || mismo.vence !== x.vence) r.actualizadas++;
@@ -207,6 +208,7 @@ if (typeof document !== 'undefined') {
       ${r.falta ? `<p>Próximo pago: <b>${money(r.falta)}</b>, de este recibo</p>` : ''}
       ${r.monto ? barra(r.pagado / r.monto * 100, '#16a34a') : ''}
       <p class="muted">${r.monto === null ? '' : `Recibo de ${money(r.monto)}, llevas pagado ${money(r.pagado)}. `}${r.cierra > todayISO() ? 'Cierra' : 'Cerró'} el ${fechaCorta(r.cierra)}; el siguiente cierra el ${fechaCorta(r.hasta)}.${d.linea ? ` Línea de ${money(d.linea)}.` : ''}${d.comprasAnotadas ? ' El pago no suma como gasto porque ya anotas las compras.' : ''}</p>
+      ${r.correoMonto === undefined ? '' : r.correoMonto === r.monto ? '<p class="muted">✓ Este recibo coincide con el correo de tu tarjeta.</p>' : `<p class="warn">El correo de tu tarjeta dice ${money(r.correoMonto)}, distinto del monto que ingresaste.</p>`}
       ${e.completo || r.falta === null || r.cierra > todayISO() ? '' : `<p class="muted">Este total no incluye lo que compraste después del ${fechaCorta(r.cierra)}. Para sumarlo, pon en Actualizar montos la línea utilizada que ves en la app de tu tarjeta.</p>`}
       ${e.nuevoCiclo ? `<p class="warn">Ya cerró otro ciclo. Ingresa el recibo que vence el ${fechaCorta(e.proximo)}${r.falta ? ', que incluye lo que no pagaste del anterior' : ''}.</p>` : ''}`;
   }

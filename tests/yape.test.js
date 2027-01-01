@@ -155,3 +155,12 @@ test('lo recibido de alguien fuera de la lista se guarda aunque no haya cuentas 
   const s = estado(); aplicar(s, [{ ...bcp, fecha: '2026-02-10' }]); assert.strictEqual(s.ajenos.length, 1); assert.strictEqual(saldo(s), 500); // no cambia el saldo
   s.correo.pagadores.push('Leo Gil'); aplicar(s, [{ ...bcp, fecha: '2026-02-10' }]); assert.strictEqual(s.tx.length, 1); // al agregarlo a la lista pasa a ingreso
 });
+test('un yapeo anterior al saldo no se suma aunque su correo se lea después', () => {
+  const { ponerSaldo } = require('../cuentas.js');
+  const s = estado(), x = (iso, n = 1) => recibe(`Leo Gil* te envió un pago por S/ ${n}.`, iso).items[0];
+  ponerSaldo(s, s.cuentas[0], 206.5, '2026-03-06', '15:00');
+  aplicar(s, [x('2026-03-06T19:53:00Z')]); assert.strictEqual(saldo(s), 206.5); // 2:53 p. m., ya estaba en el banco
+  aplicar(s, [x('2026-03-06T20:10:00Z', 5)]); assert.strictEqual(saldo(s), 211.5); // 3:10 p. m., llegó después
+  s.cuentas[0].contados = [s.ajenos[0].id]; assert.strictEqual(saldo(s), 212.5); // el usuario pidió contarlo
+  const viejo = estado(); viejo.cuentas[0].fecha = '2026-03-06'; aplicar(viejo, [x('2026-03-06T19:53:00Z')]); assert.strictEqual(saldo(viejo), 501); // saldo sin hora: como antes
+});

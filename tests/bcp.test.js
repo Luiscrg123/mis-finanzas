@@ -24,6 +24,11 @@ test('lee periodo, saldos y columnas', () => {
   assert.deepStrictEqual(e.movimientos[0], { fecha: '2026-09-30', texto: 'Yape Pedro Sal', centavos: 3500, abono: true });
   assert.deepStrictEqual(e.movimientos.at(-1), { fecha: '2026-10-31', texto: 'MANT. CUENTA OCT26', centavos: 100, abono: false });
 });
+test('quita la marca del banco, no el número final del comercio', () => {
+  const e = interpretarBcp(pdf([['05OCT', 'FERRETERIA LIMA 2', '10.00'], ['06OCT', 'CASA 3', '5.00', '', '1']], ['15.00', '', '85.00']));
+  assert.deepStrictEqual(e.movimientos.map(m => m.texto), ['FERRETERIA LIMA 2', 'CASA 3']);
+  assert.match(avisosDelBcp(e, '')[0].id, /FERRETERIALIMA-1$/); // mismo id que en la primera versión: recargar no duplica
+});
 test('rechaza otro documento o uno que no cuadra', () => {
   assert.throws(() => interpretarBcp([[it('Otra cosa', 0, 0)]]), /formato/);
   assert.throws(() => interpretarBcp(pdf(MOVS.slice(1))), /suma/);

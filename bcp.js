@@ -38,8 +38,10 @@ function interpretarBcp(paginas) {
     const mes = MES_BCP.indexOf(f[2] === 'SEP' ? 'SET' : f[2]), m = MONTO_BCP.exec(f[3]);
     if (mes < 0 || !m) throw new Error('formato');
     const fin = Math.round((l.t.at(-1).fin - l.t[0].x) / ANCHO_BCP); // el cargo termina en la columna 54 y el abono en la 73
+    /* pdf.js parte la fila en trozos: se rearma en sus columnas para ver la marca del banco (un * o un dígito en la 34), que no es parte del nombre. */
+    const renglon = l.t.reduce((r, t) => r.padEnd(Math.round((t.x - l.t[0].x) / ANCHO_BCP)) + t.s, ''), marca = /^[*\d]$/.test(renglon.slice(31, 38).trim());
     const anio = +hasta.slice(0, 4) - (mes + 1 > +hasta.slice(5, 7) ? 1 : 0);
-    movimientos.push({ fecha: `${anio}-${String(mes + 1).padStart(2, '0')}-${f[1]}`, texto: f[3].slice(0, m.index).replace(/\s+(\*|\d)\s*$/, '').replace(/\s+/g, ' ').trim(), centavos: centBcp(m[0]), abono: fin > 63 });
+    movimientos.push({ fecha: `${anio}-${String(mes + 1).padStart(2, '0')}-${f[1]}`, texto: (marca ? f[3].slice(0, m.index).replace(/\s+\S\s*$/, '') : f[3].slice(0, m.index)).replace(/\s+/g, ' ').trim(), centavos: centBcp(m[0]), abono: fin > 63 });
   }
   const suma = a => movimientos.reduce((n, m) => n + (m.abono === a ? m.centavos : 0), 0);
   const anterior = centBcp(MONTO_BCP.exec(previo.texto)[0]), final = anterior + suma(true) - suma(false);
@@ -60,7 +62,7 @@ function avisosDelBcp(e, nombre) {
   const veces = {}, conYape = e.movimientos.some(m => /^(YAPE|PAGO YAPE)\b/i.test(m.texto));
   const cuenta = conYape || !e.numero ? 'BCP' : 'BCP ' + e.numero; // los avisos de Yape llevan "BCP", sin número
   return e.movimientos.filter(m => m.centavos > 0).map(m => {
-    const plano = planoBcp(m.texto), base = `bcp-${m.fecha}-${m.abono ? 'i' : 'g'}${m.centavos}-${plano.replace(/[^A-Z0-9]+/g, '').slice(0, 24)}`;
+    const plano = planoBcp(m.texto), base = `bcp-${m.fecha}-${m.abono ? 'i' : 'g'}${m.centavos}-${plano.replace(/ \d$/, '').replace(/[^A-Z0-9]+/g, '').slice(0, 24)}`;
     const vez = veces[base] = (veces[base] || 0) + 1; // dos pagos iguales el mismo día son dos pagos
     const x = { id: `${base}-${vez}`, fecha: m.fecha, monto: m.centavos / 100, moneda: 'PEN', cuenta, tipo: m.abono ? 'ingreso' : 'gasto', medio: 'Yape/Plin', comercio: m.texto };
     const plin = /^(?:ABON |YC-)?PLIN-(.+)/i.exec(m.texto), yape = /^Yape (.+)/i.exec(m.texto), qr = /^YQ-(.+)/i.exec(m.texto), ext = /^EXT (.+)/i.exec(m.texto);

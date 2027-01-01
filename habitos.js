@@ -45,6 +45,9 @@
   /* Gastos del día a día. Lo fijo, las deudas y las suscripciones ya tienen su sección. */
   const diarios = (s, mes) => s.tx.filter(t => t.tipo === 'gasto' && t.fecha.startsWith(mes) && !t.fijoId && !t.deudaId && !APARTE.includes(t.categoria));
 
+  /* Meses con gastos del día a día, del más reciente al más antiguo. */
+  const mesesConGastos = s => [...new Set(diarios(s, '').map(t => t.fecha.slice(0, 7)))].sort().reverse();
+
   /* { d: destino o null si no se sabe, probable: deducido por el tipo de tienda y el monto }. En una tienda, lo chico suele ser un antojo. */
   function destinoDe(t, h) {
     const tienda = probable => ({ d: t.monto <= h.tope ? 'snacks' : 'mercado', probable });
@@ -94,7 +97,7 @@
     return ['snacks', 'comer', 'ocio'].map(k => ({ nombre: DESTINOS[k][1], mes: suma(l.filter(x => x.d === k).map(x => x.t)) })).filter(x => x.mes > 0).sort((a, b) => b.mes - a.mes);
   }
 
-  if (nodo) { module.exports = { destinoDe, esDePareja, analizar, recortes }; return; }
+  if (nodo) { module.exports = { mesesConGastos, destinoDe, esDePareja, analizar, recortes }; return; }
   window.recortesPosibles = () => recortes(state, todayISO());
 
   /* ---- Conexión con app.js ---- */
@@ -116,6 +119,9 @@
   window.renderHabitos = () => {
     const h = state.habitos, hoy = todayISO(), enCurso = month === ym(hoy), dias = enCurso ? Number(hoy.slice(8)) : new Date(...month.split('-').map(Number), 0).getDate();
     const a = analizar(state, month), antes = analizar(state, lastMonths(2)[0], enCurso ? dias : 31), hay = a.veces > 0, aLaFecha = enCurso ? ' a esta fecha' : '';
+    /* El mes actual y el elegido salen siempre, aunque no tengan gastos. */
+    const meses = [...new Set([...mesesConGastos(state), ym(hoy), month])].sort().reverse();
+    $('haMeses').innerHTML = meses.map(k => `<button type="button" data-hmes="${esc(k)}" aria-pressed="${k === month}"${k === month ? ' class="primary"' : ''}>${esc(monthName(k, { month: 'short', year: 'numeric' }))}</button>`).join('');
     $('haVacio').hidden = hay; $('haLleno').hidden = !hay;
     $('haVacioTexto').textContent = `Sin gastos del día a día en ${monthName(month)}.`;
     $('haResumen').hidden = !a.hormiga.total;
@@ -183,7 +189,7 @@
     if (v && v.split(/\s+/).length < 2) toast('Escribe nombre y apellido');
   };
   $('haVer').onclick = () => document.querySelector('[data-tab=habitos]').click();
-  $('haAnterior').onclick = () => shiftMonth(-1);
+  $('haMeses').onclick = e => { const k = e.target.closest('[data-hmes]')?.dataset.hmes; if (k) { month = k; render(); } };
 
   /* Ejemplos inventados para ?demo=1. */
   if (DEMO) {

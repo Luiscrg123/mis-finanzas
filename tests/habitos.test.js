@@ -1,6 +1,6 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-const { destinoDe, esDePareja, analizar, recortes } = require('../habitos.js');
+const { mesesConGastos, destinoDe, esDePareja, analizar, recortes } = require('../habitos.js');
 
 const h = (x = {}) => ({ tope: 15, pareja: '', reglas: {}, ...x });
 let n = 0;
@@ -64,4 +64,9 @@ test('parqueo y gasolina van aparte del resto del transporte', () => {
   assert.equal(d(undefined, { desc: 'Gasolina' }), 'gasolina');
   assert.equal(d('Plin a Rosa Grifo P'), 'movil');
   assert.equal(destinoDe(g('Apparka Ope', 5), h({ reglas: { 'Apparka Ope': 'movil' } })).d, 'movil');
+});
+
+test('lista los meses con gastos del día a día, del más reciente al más antiguo', () => {
+  const tx = [g('Lugar Raro', 5, { fecha: '2026-10-02' }), g('Lugar Raro', 5), g('Lugar Raro', 5), g('Renta', 9, { fecha: '2026-09-01', fijoId: 'f' })];
+  assert.deepEqual(mesesConGastos({ tx }), ['2026-12', '2026-10']);
 });

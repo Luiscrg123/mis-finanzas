@@ -2,15 +2,19 @@
 /* En qué se va el dinero del día a día: gastos hormiga, snacks, salidas a comer, entretenimiento y pareja.
  * Los avisos dicen el lugar y el monto, no el producto. Lo que no se puede deducir se pregunta una vez por lugar y se recuerda.
  * Es otra forma de ver los mismos gastos: no cambia su categoría ni crea movimientos.
- * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario, nombres: { destino: nombre que le puso } }; en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
+ * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario, nombres: { destino: nombre que le puso }, hormiga: { destino: si cuenta como gasto hormiga } };
+ * tope: en una tienda, hasta ese monto es un snack y lo demás es mercado. en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
 (() => {
   const nodo = typeof module !== 'undefined';
   const reconoce = nodo ? require('./correo.js').esPagador : esPagador;
+
+  const SERVICIO = nodo ? require('./suscripciones.js').SERVICIO : window.SERVICIO_SUSCRIPCION;
 
   const DESTINOS = {
     snacks: ['🥤', 'Agua, refrescos y snacks', '#f97316'],
     comer: ['🍔', 'Salir a comer', '#dc2626'],
     ocio: ['🎬', 'Entretenimiento', '#db2777'],
+    suscripciones: ['📺', 'Suscripciones', '#7c3aed'],
     mercado: ['🛒', 'Mercado y casa', '#16a34a'],
     parqueo: ['🅿️', 'Parqueo', '#2563eb'],
     gasolina: ['⛽', 'Gasolina', '#ca8a04'],
@@ -22,10 +26,12 @@
     const { otros, ...fijos } = Object.fromEntries(Object.entries(DESTINOS).map(([k, [i, n, c]]) => [k, [i, h.nombres?.[k] || n, c]]));
     return { ...fijos, ...Object.fromEntries((h.grupos || []).map(g => [g.id, ['🏷️', g.nombre, '#7c3aed']])), otros };
   };
-  const APARTE = ['Deudas', 'Suscripciones', 'Publicidad', 'Vivienda', 'Servicios'];
-  const POR_CATEGORIA = { 'Transporte': 'movil', 'Entretenimiento': 'ocio', 'Salud': 'otros', 'Educación': 'otros', 'Ropa': 'otros' };
+  const esHormiga = (h, k) => h.hormiga && Object.hasOwn(h.hormiga, k) ? h.hormiga[k] : ['snacks', 'comer'].includes(k);
+  const APARTE = ['Deudas', 'Publicidad', 'Vivienda', 'Servicios'];
+  const POR_CATEGORIA = { 'Suscripciones': 'suscripciones', 'Transporte': 'movil', 'Entretenimiento': 'ocio', 'Salud': 'otros', 'Educación': 'otros', 'Ropa': 'otros' };
   /* Van antes que la categoría, porque el banco y la app los guardan como Transporte. */
   const AUTO = [
+    [SERVICIO, 'suscripciones'],
     [/APPARKA|ESTACIONAMIENTO|\b(PARKING|PARQUEO|COCHERA|PLAYA DE EST)/, 'parqueo'],
     [/^E ?S |ESTACION DE SERV|\b(GRIFO|GASOLINA|COMBUSTIBLE|PRIMAX|REPSOL|PETROPERU)/, 'gasolina'],
   ];
@@ -42,8 +48,8 @@
   const lugar = t => t.comercio || t.desc || t.categoria;
   const esPersona = t => !!t.persona || /^Plin a /.test(t.comercio || '');
 
-  /* Gastos del día a día. Lo fijo, las deudas y las suscripciones ya tienen su sección. */
-  const diarios = (s, mes) => s.tx.filter(t => t.tipo === 'gasto' && t.fecha.startsWith(mes) && !t.fijoId && !t.deudaId && !APARTE.includes(t.categoria));
+  /* Lo fijo y las deudas ya tienen su sección. Una suscripción pagada como gasto fijo sí entra: es un solo movimiento. */
+  const diarios = (s, mes) => s.tx.filter(t => t.tipo === 'gasto' && t.fecha.startsWith(mes) && (!t.fijoId || t.categoria === 'Suscripciones') && !t.deudaId && !APARTE.includes(t.categoria));
 
   /* Meses con gastos del día a día, del más reciente al más antiguo. */
   const mesesConGastos = s => [...new Set(diarios(s, '').map(t => t.fecha.slice(0, 7)))].sort().reverse();
@@ -80,13 +86,16 @@
   function analizar(s, mes, hastaDia = 31) {
     const h = s.habitos, filas = diarios(s, mes).filter(t => Number(t.fecha.slice(8)) <= hastaDia).map(t => ({ t, ...destinoDe(t, h), pareja: esDePareja(t, h) }));
     const de = f => filas.filter(f).map(x => x.t);
-    const hormiga = de(x => x.t.monto <= h.tope && !['Salud', 'Educación'].includes(x.t.categoria));
+    /* Hormiga es lo que está en las etiquetas que el usuario eligió, sin importar el monto. Cada compra está en una sola. */
+    const claveHormiga = x => x.pareja && esPersona(x.t) ? 'pareja' : x.d || 'dudas';
+    const porEtiqueta = Object.fromEntries([...Object.keys(destinosDe(h)), 'dudas', 'pareja'].map(k => [k, suma(de(x => claveHormiga(x) === k))]));
+    const hormiga = de(x => esHormiga(h, claveHormiga(x)));
     const grupos = Object.fromEntries(Object.keys(destinosDe(h)).map(d => {
       const tx = de(x => x.d === d && !(x.pareja && esPersona(x.t)));
       return [d, { tx, total: suma(tx), probable: suma(de(x => x.d === d && x.probable)) }];
     }));
     const pareja = de(x => x.pareja), dudas = de(x => !x.d && !x.pareja);
-    return { total: suma(de(() => true)), veces: filas.length, hormiga: { tx: hormiga, total: suma(hormiga), lugares: porLugar(hormiga) }, grupos,
+    return { total: suma(de(() => true)), veces: filas.length, hormiga: { tx: hormiga, total: suma(hormiga), lugares: porLugar(hormiga), porEtiqueta }, grupos,
       pareja: { tx: pareja, total: suma(pareja), enviado: suma(pareja.filter(esPersona)) }, dudas: { total: suma(dudas), lugares: porLugar(dudas) } };
   }
 
@@ -123,16 +132,24 @@
     const meses = [...new Set([...mesesConGastos(state), ym(hoy), month])].sort().reverse();
     $('haMeses').innerHTML = meses.map(k => `<button type="button" data-hmes="${esc(k)}" aria-pressed="${k === month}"${k === month ? ' class="primary"' : ''}>${esc(monthName(k, { month: 'short', year: 'numeric' }))}</button>`).join('');
     $('haVacio').hidden = hay; $('haLleno').hidden = !hay;
-    $('haVacioTexto').textContent = `Sin gastos del día a día en ${monthName(month)}.`;
+    $('haVacioTexto').textContent = `Sin gastos en ${monthName(month)}.`;
     $('haResumen').hidden = !a.hormiga.total;
 
     const g = a.hormiga, comparar = cambio(g.total, antes.hormiga.total);
     $('haHormiga').textContent = $('haResumenTotal').textContent = money(g.total);
-    $('haHormigaNota').textContent = `${nVeces(g.tx.length)} de ${money(h.tope)} o menos.` + (comparar ? ` ${comparar}${aLaFecha}.` : '')
+    const etiquetas = Object.entries({ ...destinosDe(h), dudas: ['❔', 'Sin identificar'], pareja: ['❤️', 'Enviado a mi pareja'] });
+    const elegidas = etiquetas.filter(([k]) => esHormiga(h, k)).map(([, [, n]]) => n);
+    $('haHormigaNota').textContent = `${nVeces(g.tx.length)} en ${elegidas.length ? elegidas.join(', ') : 'ninguna etiqueta: elige cuáles cuentan'}.` + (comparar ? ` ${comparar}${aLaFecha}.` : '')
       + (dias >= 7 && g.total ? ` A este ritmo, en un año serían unos ${money(Math.round(g.total / dias * 365))}.` : '');
-    $('haResumenNota').textContent = `${nVeces(g.tx.length)} pequeñas este mes.` + (g.lugares.length ? ` Donde más: ${g.lugares[0].nombre}.` : '');
+    $('haResumenNota').textContent = `${nVeces(g.tx.length)} este mes.` + (g.lugares.length ? ` Donde más: ${g.lugares[0].nombre}.` : '');
     const max = g.lugares[0]?.total || 1;
-    $('haLugares').innerHTML = g.lugares.slice(0, 6).map(l => `<div class="top-item"><div class="top-main"><b>${esc(l.nombre)}</b><small>${l.veces} ${l.veces === 1 ? 'vez' : 'veces'}</small><div class="top-bar" style="width:${l.total / max * 100}%;background:#f97316"></div></div><span class="top-amt">${money(l.total)}</span></div>`).join('');
+    const filaLugar = l => `<div class="top-item"><div class="top-main"><b>${esc(l.nombre)}</b><small>${l.veces} ${l.veces === 1 ? 'vez' : 'veces'}</small><div class="top-bar" style="width:${l.total / max * 100}%;background:#f97316"></div></div><span class="top-amt">${money(l.total)}</span></div>`;
+    const resto = g.lugares.slice(6);
+    $('haLugares').innerHTML = g.lugares.slice(0, 6).map(filaLugar).join('');
+    $('haResto').hidden = !resto.length;
+    $('haRestoTitulo').textContent = `Ver ${resto.length === 1 ? 'otro lugar' : `otros ${resto.length} lugares`}: ${money(suma(resto.flatMap(l => l.tx)))} en ${nVeces(resto.reduce((n, l) => n + l.veces, 0))}`;
+    $('haRestoLista').innerHTML = resto.map(filaLugar).join('');
+    $('haCuales').innerHTML = etiquetas.map(([k, [i, n]]) => `<label><input type="checkbox" data-hcuenta="${esc(k)}"${esHormiga(h, k) ? ' checked' : ''}> ${i} ${esc(n)}${g.porEtiqueta[k] ? ` <span class="muted">${money(g.porEtiqueta[k])}</span>` : ''}</label>`).join('');
     if (document.activeElement !== $('haTope')) $('haTope').value = h.tope;
 
     $('haDudas').hidden = !a.dudas.lugares.length;
@@ -141,7 +158,7 @@
 
     $('haGrupos').innerHTML = Object.entries(destinosDe(h)).filter(([k]) => a.grupos[k].tx.length).map(([k, [icono, nombre, color]]) => {
       const x = a.grupos[k], c = cambio(x.total, antes.grupos[k].total);
-      return `<div class="card"><div class="row-between"><h3>${icono} ${esc(nombre)}</h3><span><button type="button" class="icon" data-hnombre="${esc(k)}" title="Cambiar nombre" aria-label="Cambiar el nombre de ${esc(nombre)}">✎</button>${Object.hasOwn(DESTINOS, k) ? '' : `<button type="button" class="icon" data-hquitar="${esc(k)}" title="Quitar grupo" aria-label="Quitar el grupo ${esc(nombre)}">✕</button>`}</span></div><p class="deuda-monto">${money(x.total)} <small>${Math.round(x.total / a.total * 100)}% del día a día</small></p>
+      return `<div class="card"><div class="row-between"><h3>${icono} ${esc(nombre)}</h3><span><button type="button" class="icon" data-hnombre="${esc(k)}" title="Cambiar nombre" aria-label="Cambiar el nombre de ${esc(nombre)}">✎</button>${Object.hasOwn(DESTINOS, k) ? '' : `<button type="button" class="icon" data-hquitar="${esc(k)}" title="Quitar grupo" aria-label="Quitar el grupo ${esc(nombre)}">✕</button>`}</span></div><p class="deuda-monto">${money(x.total)} <small>${Math.round(x.total / a.total * 100)}% de estos gastos</small></p>
         <div class="avance"><div style="width:${x.total / a.total * 100}%;background:${color}"></div></div>
         ${c || x.probable ? `<p class="kpi-note">${c ? c + aLaFecha + '. ' : ''}${x.probable ? `${money(x.probable)} es probable, por el tipo de tienda y el monto.` : ''}</p>` : ''}
         <details data-hgrupo="${esc(k)}"${abiertos.has(k) ? ' open' : ''}><summary>Ver ${nVeces(x.tx.length)}</summary><ul class="legend habito-lista">${orden(x.tx).map(t => filaTx(t, k)).join('')}</ul></details></div>`;
@@ -169,6 +186,11 @@
     if (t.comercio) { state.habitos.reglas[t.comercio] = v; delete t.destino; } else t.destino = v;
     save(); render(); toast(t.comercio ? `Lo recordaré para ${t.comercio}` : 'Guardado');
   });
+  $('haCuales').onchange = e => {
+    const k = e.target.dataset.hcuenta; if (!k) return;
+    state.habitos.hormiga[k] = e.target.checked;
+    save(); render(); $('haCuales').querySelector(`[data-hcuenta="${CSS.escape(k)}"]`)?.focus();
+  };
   document.addEventListener('click', e => {
     const t = buscar(e.target.closest('[data-hpareja]')?.dataset.hpareja); if (!t) return;
     t.pareja = !esDePareja(t, state.habitos);

@@ -69,7 +69,7 @@ function sinRepetir(s) {
 /* Un movimiento se reconoce por el aviso del banco (correoId) o por el de la lista de Yape (yapeId, o correoId si llegó solo).
  * Dos que comparten alguno son el mismo: queda uno, de preferencia el enlazado a una deuda, con ambos avisos. */
 function unirPorAviso(lista) {
-  const avisos = t => [t.correoId, t.yapeId].filter(Boolean), por = new Map(), fuera = new Set(), cambio = {};
+  const avisos = t => [t.correoId, t.yapeId, t.bancoId].filter(Boolean), por = new Map(), fuera = new Set(), cambio = {};
   for (const t of [...lista].sort((a, b) => !!b.yapeId - !!a.yapeId)) {
     const otro = avisos(t).map(k => por.get(k)).find(Boolean);
     let queda = t;
@@ -77,6 +77,7 @@ function unirPorAviso(lista) {
       const sale = t.deudaId && !otro.deudaId ? otro : t;
       queda = sale === t ? otro : t;
       if (sale.yapeId && !queda.yapeId) Object.assign(queda, { correoId: sale.correoId, yapeId: sale.yapeId, cuenta: sale.cuenta });
+      if (sale.bancoId && !queda.bancoId) queda.bancoId = sale.bancoId;
       if (sale.persona) queda.persona = true;
       fuera.add(sale); cambio[sale.id] = queda.id;
     }

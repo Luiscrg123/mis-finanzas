@@ -267,6 +267,7 @@ function render() {
   renderSummary(); renderTx(); renderFijos();
   window.renderDeudas?.();
   window.renderSip?.();
+  window.renderBcp?.();
   window.renderIngresos?.();
   window.renderCobrar?.();
   window.renderSuscripciones?.();

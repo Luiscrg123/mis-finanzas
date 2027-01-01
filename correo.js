@@ -99,6 +99,7 @@ function interpretarNotificacion(n) {
  * El texto puede venir fila por fila o por columnas. Si las piezas no calzan, no se adivina: devuelve [] y se cuenta como no reconocido. */
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'se[pt]', 'oct', 'nov', 'dic'];
 const esYape = id => /^yape-/.test(id || '');
+const esBanco = id => /^bcp-/.test(id || ''); // fila de un estado de cuenta del BCP
 function leerListaYape(n) {
   const FECHA = '(Hoy|Ayer|\\d{1,2} (?:de )?(?:' + MESES.join('|') + ')[a-z]*\\.?,?(?: (?:de )?\\d{4})?)[ ,|·-]*(\\d{1,2}):(\\d{2}) ?([ap])\\.? ?m\\b\\.?', MONTO = '([-–—−] ?)?S ?[/|Il] ?(\\d{1,3}(?:,?\\d{3})*\\.\\d{2})(?!\\d)';
   const texto = n.texto.replace(/\s+/g, ' ').replace(/^.*(?:movimientos(?: [Av^~](?= ))?|Buscar en Yape)/i, '').replace(/Escanear QR.*$/i, '');
@@ -175,16 +176,18 @@ function fechaYape(dia, hoy) {
 /* Un mismo pago puede llegar por el aviso del BCP y por la lista de Yape, en cualquier orden. lista: movimientos o apuntes ya guardados con el mismo monto y sentido.
  * Un yapeo a persona no deja correo, así que solo se une si el nombre coincide. */
 function parejaYape(lista, x) {
-  if (!/^BCP/.test(x.cuenta) || x.medio === 'Crédito') return;
+  if (!/^BCP/.test(x.cuenta) || x.medio === 'Crédito' || esBanco(x.id)) return; // bcp.js ya enlazó las filas del estado de cuenta
   const y = esYape(x.id), palabras = s => trozos(String(s || '').replace(/^(PLIN-|(Yape|Plin) (de|a) |Recibido de )/i, '')).filter(p => p.length >= 3);
   const lejos = t => Math.abs(Date.parse(t.fecha) - Date.parse(x.fecha)) / DIA;
   const parecido = t => { const a = palabras(t.comercio || t.desc), b = palabras(x.comercio); return a.some(p => b.some(q => p.startsWith(q) || q.startsWith(p))); };
-  return lista.filter(t => t.correoId && /^BCP/.test(t.cuenta) && t.medio !== 'Crédito' && (y ? !t.yapeId && !esYape(t.correoId) : esYape(t.correoId))
+  return lista.filter(t => t.correoId && /^BCP/.test(t.cuenta) && t.medio !== 'Crédito' && (y ? !t.yapeId && !esYape(t.correoId) : esYape(t.correoId) || esBanco(t.correoId))
       && (lejos(t) === 0 ? parecido(t) || !(t.comercio || t.propio !== undefined) || !(y ? x : t).persona : lejos(t) <= 1 && !t.comercio && !t.desc?.startsWith('Recibido')))
     .sort((a, b) => lejos(a) - lejos(b) || parecido(b) - parecido(a))[0];
 }
 function unirYape(t, x) {
-  if (esYape(x.id)) t.yapeId = x.id; else { t.yapeId = t.correoId; t.correoId = x.id; t.cuenta = x.cuenta; }
+  if (esYape(x.id)) t.yapeId = x.id;
+  else if (esBanco(t.correoId)) { t.bancoId = t.correoId; t.correoId = x.id; t.cuenta = x.cuenta; }
+  else { t.yapeId = t.correoId; t.correoId = x.id; t.cuenta = x.cuenta; }
 }
 
 /* El atajo de Yape a veces captura otra pantalla que menciona "Yapeaste" (un chat, las apps abiertas). No es un pago: sin los textos de la constancia, se ignora. */
@@ -198,7 +201,7 @@ function leerNotificaciones(notis) {
 
 /* Cuántos movimientos vinieron del correo, en total y por cuenta. */
 function resumenCorreo(tx) {
-  const mios = tx.filter(t => t.correoId && !t.correoId.startsWith('sip-')), por = {};
+  const mios = tx.filter(t => t.correoId && !/^(sip|bcp)-/.test(t.correoId)), por = {};
   mios.forEach(t => { const k = t.cuenta || 'Sin cuenta'; por[k] = (por[k] || 0) + 1; });
   const fechas = mios.map(t => t.fecha).sort();
   return { total: mios.length, desde: fechas[0] || '', hasta: fechas[fechas.length - 1] || '', cuentas: Object.entries(por).sort((a, b) => b[1] - a[1]) };
@@ -230,7 +233,7 @@ function aplicarAvisos(s, items, nuevoId) {
   const orden = x => x.fecha + (x.tipo === 'gasto' ? 0 : 1);
   for (const x of items.filter(itemValido).sort((a, b) => orden(a).localeCompare(orden(b)))) {
     if (vistos.has(x.id)) continue;
-    if (x.tipo === 'ingreso' ? envioPropio(x.comercio, c.nombre) : esPropio(x.comercio, c.nombre)) { r.propios++; continue; }
+    if (x.propio || (x.tipo === 'ingreso' ? envioPropio(x.comercio, c.nombre) : esPropio(x.comercio, c.nombre))) { r.propios++; continue; }
     const monto = Math.round(x.monto * (x.moneda === 'USD' ? c.tc : 1) * 100) / 100;
     const par = x.tipo !== 'devolucion' && parejaYape(s.tx.filter(t => t.monto === monto && (t.tipo === 'ingreso') === (x.tipo === 'ingreso')), x);
     if (par) { unirYape(par, x); vistos.add(x.id); r.enlazados++; continue; }
@@ -258,7 +261,7 @@ function aplicarAvisos(s, items, nuevoId) {
       const g = s.tx.find(t => t.correoId && t.tipo === 'gasto' && t.comercio === nombre && t.monto === monto
         && dias(x.fecha, t.fecha) >= 0 && dias(x.fecha, t.fecha) <= 60);
       if (g) {
-        s.tx = s.tx.filter(t => t !== g); c.ignorados.push(...[g.correoId, g.yapeId, x.id].filter(Boolean)); r.anulados++;
+        s.tx = s.tx.filter(t => t !== g); c.ignorados.push(...[g.correoId, g.yapeId, g.bancoId, x.id].filter(Boolean)); r.anulados++;
         continue;
       }
       const cat = s.cats.ingreso.includes('Otros ingresos') ? 'Otros ingresos' : s.cats.ingreso[0];
@@ -281,7 +284,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, esYape, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -294,7 +297,7 @@ if (typeof document !== 'undefined') {
   window.correoCuenta = t => t.cuenta ? state.correo.cuentas[t.cuenta] || t.cuenta : '';
 
   /* Un gasto borrado no debe volver en la próxima sincronización. */
-  window.correoAlBorrar = t => { if (t?.correoId) state.correo.ignorados.push(...[t.correoId, t.yapeId].filter(Boolean)); };
+  window.correoAlBorrar = t => { if (t?.correoId) state.correo.ignorados.push(...[t.correoId, t.yapeId, t.bancoId].filter(Boolean)); };
 
   /* Al corregir una categoría, se recuerda para ese comercio o para quien envió el yapeo. */
   window.correoAlEditar = (t, antes) => {

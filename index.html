@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=30">
+  <link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -179,6 +179,16 @@
           <details class="cuenta-claves"><summary>Qué movimientos son de esta cuenta</summary><div id="cuClaves"></div></details>
           <div class="form-actions"><button type="submit" class="primary" id="cuGuardar">Agregar</button><button type="button" id="cuCancelar" hidden>Cancelar</button><button type="button" id="cuBorrar" class="danger" hidden>Quitar cuenta</button></div>
         </form>
+      </div>
+      <div class="card">
+        <h2>Cargar estado de cuenta del BCP</h2>
+        <p class="muted">Elige el PDF tal como te lo envía el banco, uno o varios meses a la vez. Se lee en este equipo y solo se agrega lo que no llegó por tu correo.</p>
+        <form id="bcForm" class="form-grid">
+          <label class="wide">PDF del estado de cuenta <input type="file" id="bcPdf" accept="application/pdf,.pdf" multiple required></label>
+          <label id="bcClaveCampo">Clave del PDF (tu DNI) <input type="password" id="bcClave" inputmode="numeric" autocomplete="off" required></label>
+          <div class="form-actions"><button type="submit" class="primary" id="bcLeer">Cargar</button></div>
+        </form>
+        <p id="bcNota" role="status"></p>
       </div>
       <div class="card" id="cuMoverCard" hidden>
         <h2>Pasar dinero entre tus cuentas</h2>
@@ -491,16 +501,17 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="hora.js?v=30"></script>
-  <script src="nube.js?v=30"></script>
-  <script src="app.js?v=30"></script>
-  <script src="cobrar.js?v=30"></script>
-  <script src="correo.js?v=30"></script>
-  <script src="deudas.js?v=30"></script>
-  <script src="ingresos.js?v=30"></script>
-  <script src="suscripciones.js?v=30"></script>
-  <script src="sip.js?v=30"></script>
-  <script src="cuentas.js?v=30"></script>
-  <script src="habitos.js?v=30"></script>
+  <script src="hora.js?v=31"></script>
+  <script src="nube.js?v=31"></script>
+  <script src="app.js?v=31"></script>
+  <script src="cobrar.js?v=31"></script>
+  <script src="correo.js?v=31"></script>
+  <script src="deudas.js?v=31"></script>
+  <script src="ingresos.js?v=31"></script>
+  <script src="suscripciones.js?v=31"></script>
+  <script src="sip.js?v=31"></script>
+  <script src="cuentas.js?v=31"></script>
+  <script src="bcp.js?v=31"></script>
+  <script src="habitos.js?v=31"></script>
 </body>
 </html>

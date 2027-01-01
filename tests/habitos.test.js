@@ -1,8 +1,8 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert');
-const { mesesConGastos, destinoDe, esDePareja, analizar, recortes } = require('../habitos.js');
+const { mesesConGastos, destinoDe, analizar, recortes } = require('../habitos.js');
 
-const h = (x = {}) => ({ tope: 15, pareja: '', reglas: {}, ...x });
+const h = (x = {}) => ({ tope: 15, reglas: {}, ...x });
 let n = 0;
 const g = (comercio, monto, x = {}) => ({ id: 't' + n++, tipo: 'gasto', fecha: '2026-12-10', monto, categoria: 'Otros', desc: comercio, comercio, ...x });
 
@@ -24,25 +24,22 @@ test('lo que elige el usuario manda sobre lo deducido', () => {
   assert.equal(destinoDe(g('constructor', 5), h()).d, null);
 });
 
-test('reconoce a la pareja por nombre y apellido, o por la marca en la compra', () => {
-  const p = h({ pareja: 'Eva Rojas' });
-  assert.ok(esDePareja(g('Plin a Eva L Rojas P', 20), p));
-  assert.ok(esDePareja(g('Eva Roj*', 20, { persona: true }), p));
-  assert.ok(!esDePareja(g('Plin a Eva Paz Luna', 20), p));
-  assert.ok(!esDePareja(g('Plin a Eva Rojas', 20), h({ pareja: 'Eva' })));
-  assert.ok(!esDePareja(g('Plin a Eva Rojas', 20, { pareja: false }), p));
-  assert.ok(esDePareja(g('Pizza Prueba', 40, { pareja: true }), h()));
+test('mi pareja suma solo lo marcado con corazón, en cualquier etiqueta', () => {
+  const tx = [g('Plin a Eva Rojas', 20), g('Pizza Prueba', 40, { pareja: true }), g('Lugar Raro', 7, { pareja: true }), g('Plin a Juan Paz', 15, { pareja: true }), g('Cine', 30, { pareja: false })];
+  const a = analizar({ habitos: h({ pareja: 'Eva Rojas' }), tx }, '2026-12');
+  assert.deepEqual([a.pareja.total, a.pareja.tx.length], [62, 3]);
+  assert.deepEqual([a.grupos.comer.total, a.dudas.total], [40, 42]); // siguen en su etiqueta
 });
 
-test('resume el mes sin contar dos veces lo enviado a la pareja ni incluir lo fijo', () => {
-  const s = { habitos: h({ pareja: 'Eva Rojas', hormiga: { dudas: true, comer: false } }), tx: [g('Lugar Raro', 5), g('Lugar Raro', 4), g('Pizza Prueba', 40, { pareja: true }), g('Plin a Eva Rojas', 20),
+test('resume el mes sin incluir lo fijo', () => {
+  const s = { habitos: h({ hormiga: { dudas: true, comer: false } }), tx: [g('Lugar Raro', 5), g('Lugar Raro', 4), g('Pizza Prueba', 40, { pareja: true }), g('Plin a Eva Rojas', 20),
     g('Renta', 10, { fijoId: 'f' }), g('Cuota', 10, { categoria: 'Deudas' }), g('Otro Mes', 5, { fecha: '2026-11-10' }), g('Yape de X', 9, { tipo: 'ingreso' })] };
   const a = analizar(s, '2026-12');
   assert.equal(a.total, 69);
-  assert.deepEqual([a.hormiga.total, a.hormiga.lugares[0].veces], [9, 2]);
-  assert.deepEqual([a.pareja.total, a.pareja.enviado], [60, 20]);
+  assert.deepEqual([a.hormiga.total, a.hormiga.lugares[1].veces], [29, 2]);
+  assert.equal(a.pareja.total, 40);
   assert.equal(a.grupos.comer.total, 40);
-  assert.equal(a.dudas.total, 9);
+  assert.equal(a.dudas.total, 29);
   assert.equal(analizar(s, '2026-12', 9).total, 0);
 });
 
@@ -79,10 +76,10 @@ test('el nombre que pone el usuario se usa también en los recortes', () => {
 test('hormiga son las etiquetas elegidas, sin límite de monto, y sus lugares suman el total', () => {
   const grupos = [{ id: 'g-1', nombre: 'Grupo Prueba' }], reglas = { 'Otro Lugar': 'g-1' };
   const tx = [g('Market Prueba', 6), g('Pizza Prueba', 80), g('Lugar Raro', 5), g('Plin a Eva Rojas', 4), g('Otro Lugar', 30)];
-  const ver = hormiga => analizar({ habitos: h({ pareja: 'Eva Rojas', grupos, reglas, hormiga }), tx }, '2026-12').hormiga;
+  const ver = hormiga => analizar({ habitos: h({ grupos, reglas, hormiga }), tx }, '2026-12').hormiga;
   assert.equal(ver({}).total, 86); // de inicio: snacks y salir a comer
   const mio = ver({ comer: false, dudas: true, 'g-1': true });
-  assert.deepEqual([mio.total, mio.tx.length, mio.lugares.reduce((a, l) => a + l.total, 0)], [41, 3, 41]);
+  assert.deepEqual([mio.total, mio.tx.length, mio.lugares.reduce((a, l) => a + l.total, 0)], [45, 4, 45]);
   assert.equal(Object.values(mio.porEtiqueta).reduce((a, b) => a + b), 125);
 });
 

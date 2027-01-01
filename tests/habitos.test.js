@@ -50,3 +50,10 @@ test('los recortes cubren 30 días, sin lo no identificado y de mayor a menor', 
   const s = { habitos: h(), tx: [g('Market Prueba', 6), g('Pizza Prueba', 40), g('Lugar Raro', 5), g('Pizza Prueba', 99, { fecha: '2026-11-10' })] };
   assert.deepEqual(recortes(s, '2026-12-20'), [{ nombre: 'Salir a comer', mes: 40 }, { nombre: 'Agua, refrescos y snacks', mes: 6 }]);
 });
+
+test('un grupo creado por el usuario tiene su propio total, y si se quita se vuelve a preguntar', () => {
+  const grupos = [{ id: 'g-1', nombre: 'Grupo Prueba' }], reglas = { 'Lugar Raro': 'g-1' }, tx = [g('Lugar Raro', 5), g('Lugar Raro', 50)];
+  const a = analizar({ habitos: h({ grupos, reglas }), tx }, '2026-12');
+  assert.deepEqual([a.grupos['g-1'].total, a.dudas.total, Object.keys(a.grupos).at(-1)], [55, 0, 'otros']);
+  assert.equal(analizar({ habitos: h({ reglas }), tx }, '2026-12').dudas.total, 55);
+});

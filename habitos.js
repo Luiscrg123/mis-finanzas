@@ -2,7 +2,7 @@
 /* En qué se va el dinero del día a día: gastos hormiga, snacks, salidas a comer, entretenimiento y pareja.
  * Los avisos dicen el lugar y el monto, no el producto. Lo que no se puede deducir se pregunta una vez por lugar y se recuerda.
  * Es otra forma de ver los mismos gastos: no cambia su categoría ni crea movimientos.
- * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino } }; en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
+ * state.habitos = { tope, pareja: nombre, reglas: { lugar: destino }, grupos: [{ id, nombre }] creados por el usuario }; en un movimiento, t.destino (anotados a mano) y t.pareja (true o false). */
 (() => {
   const nodo = typeof module !== 'undefined';
   const reconoce = nodo ? require('./correo.js').esPagador : esPagador;
@@ -14,6 +14,11 @@
     mercado: ['🛒', 'Mercado y casa', '#16a34a'],
     movil: ['🚌', 'Transporte', '#0891b2'],
     otros: ['📦', 'Otros', '#64748b'],
+  };
+  /* Los grupos que crea el usuario van antes de "Otros". Sus nombres se guardan con sus datos, no en el código. */
+  const destinosDe = h => {
+    const { otros, ...fijos } = DESTINOS;
+    return { ...fijos, ...Object.fromEntries((h.grupos || []).map(g => [g.id, ['🏷️', g.nombre, '#7c3aed']])), otros };
   };
   const APARTE = ['Deudas', 'Suscripciones', 'Publicidad', 'Vivienda', 'Servicios'];
   const POR_CATEGORIA = { 'Transporte': 'movil', 'Entretenimiento': 'ocio', 'Salud': 'otros', 'Educación': 'otros', 'Ropa': 'otros' };
@@ -38,7 +43,7 @@
     const tienda = probable => ({ d: t.monto <= h.tope ? 'snacks' : 'mercado', probable });
     const regla = t.destino || (t.comercio && Object.hasOwn(h.reglas, t.comercio) ? h.reglas[t.comercio] : null);
     if (regla === 'tienda') return tienda(false);
-    if (regla && Object.hasOwn(DESTINOS, regla)) return { d: regla, probable: false };
+    if (regla && Object.hasOwn(destinosDe(h), regla)) return { d: regla, probable: false };
     if (Object.hasOwn(POR_CATEGORIA, t.categoria)) return { d: POR_CATEGORIA[t.categoria], probable: false };
     if (!esPersona(t)) {
       const x = TEXTO.find(([re]) => re.test(limpio(lugar(t))))?.[1];
@@ -64,7 +69,7 @@
     const h = s.habitos, filas = diarios(s, mes).filter(t => Number(t.fecha.slice(8)) <= hastaDia).map(t => ({ t, ...destinoDe(t, h), pareja: esDePareja(t, h) }));
     const de = f => filas.filter(f).map(x => x.t);
     const hormiga = de(x => x.t.monto <= h.tope && !['Salud', 'Educación'].includes(x.t.categoria));
-    const grupos = Object.fromEntries(Object.keys(DESTINOS).map(d => {
+    const grupos = Object.fromEntries(Object.keys(destinosDe(h)).map(d => {
       const tx = de(x => x.d === d && !(x.pareja && esPersona(x.t)));
       return [d, { tx, total: suma(tx), probable: suma(de(x => x.d === d && x.probable)) }];
     }));
@@ -89,8 +94,8 @@
   const nVeces = n => `${n} ${n === 1 ? 'compra' : 'compras'}`;
   const selector = (t, d) => {
     const regla = t.destino || (t.comercio && Object.hasOwn(state.habitos.reglas, t.comercio) && state.habitos.reglas[t.comercio]) || d || '';
-    return `<select data-hdestino="${esc(t.id)}" aria-label="Qué es ${esc(lugar(t))}">${regla ? '' : '<option value="">¿Qué es?</option>'}${Object.entries(DESTINOS).map(([k, [i, n]]) => `<option value="${k}"${k === regla ? ' selected' : ''}>${i} ${n}</option>`).join('')}
-      <option value="tienda"${regla === 'tienda' ? ' selected' : ''}>🏪 Tienda: según el monto</option></select>`;
+    return `<select data-hdestino="${esc(t.id)}" aria-label="Qué es ${esc(lugar(t))}">${regla ? '' : '<option value="">¿Qué es?</option>'}${Object.entries(destinosDe(state.habitos)).map(([k, [i, n]]) => `<option value="${esc(k)}"${k === regla ? ' selected' : ''}>${i} ${esc(n)}</option>`).join('')}
+      <option value="tienda"${regla === 'tienda' ? ' selected' : ''}>🏪 Tienda: según el monto</option><option value="nuevo">➕ Crear un grupo...</option></select>`;
   };
   const filaTx = (t, d) => {
     const p = esDePareja(t, state.habitos);
@@ -119,12 +124,12 @@
     $('haDudasTotal').textContent = `${money(a.dudas.total)} sin identificar. El aviso del banco no dice qué compraste: elige una vez y se recuerda para ese lugar o persona.`;
     $('haDudasLista').innerHTML = a.dudas.lugares.map(l => `<li><span>${esc(l.nombre)} <span class="muted">${l.veces > 1 ? `${l.veces} veces` : dia(l.tx[0].fecha)}</span></span><span class="val">${money(l.total)}</span>${selector(l.tx[0])}</li>`).join('');
 
-    $('haGrupos').innerHTML = Object.entries(DESTINOS).filter(([k]) => a.grupos[k].tx.length).map(([k, [icono, nombre, color]]) => {
+    $('haGrupos').innerHTML = Object.entries(destinosDe(h)).filter(([k]) => a.grupos[k].tx.length).map(([k, [icono, nombre, color]]) => {
       const x = a.grupos[k], c = cambio(x.total, antes.grupos[k].total);
-      return `<div class="card"><h3>${icono} ${nombre}</h3><p class="deuda-monto">${money(x.total)} <small>${Math.round(x.total / a.total * 100)}% del día a día</small></p>
+      return `<div class="card"><div class="row-between"><h3>${icono} ${esc(nombre)}</h3>${Object.hasOwn(DESTINOS, k) ? '' : `<button type="button" class="icon" data-hquitar="${esc(k)}" title="Quitar grupo" aria-label="Quitar el grupo ${esc(nombre)}">✕</button>`}</div><p class="deuda-monto">${money(x.total)} <small>${Math.round(x.total / a.total * 100)}% del día a día</small></p>
         <div class="avance"><div style="width:${x.total / a.total * 100}%;background:${color}"></div></div>
         ${c || x.probable ? `<p class="kpi-note">${c ? c + aLaFecha + '. ' : ''}${x.probable ? `${money(x.probable)} es probable, por el tipo de tienda y el monto.` : ''}</p>` : ''}
-        <details data-hgrupo="${k}"${abiertos.has(k) ? ' open' : ''}><summary>Ver ${nVeces(x.tx.length)}</summary><ul class="legend habito-lista">${orden(x.tx).map(t => filaTx(t, k)).join('')}</ul></details></div>`;
+        <details data-hgrupo="${esc(k)}"${abiertos.has(k) ? ' open' : ''}><summary>Ver ${nVeces(x.tx.length)}</summary><ul class="legend habito-lista">${orden(x.tx).map(t => filaTx(t, k)).join('')}</ul></details></div>`;
     }).join('');
 
     const p = a.pareja, salidas = Math.round((p.total - p.enviado) * 100) / 100;
@@ -134,15 +139,32 @@
     if (document.activeElement !== $('haPareja')) $('haPareja').value = h.pareja;
   };
 
+  /* Devuelve el id del grupo, o '' si se cancela. Un nombre que ya existe no se repite. */
+  function crearGrupo() {
+    const nombre = (prompt('Nombre del grupo:') || '').trim().slice(0, 40); if (!nombre) return '';
+    const ya = Object.entries(destinosDe(state.habitos)).find(([, x]) => limpio(x[1]) === limpio(nombre));
+    if (ya) return ya[0];
+    const id = 'g-' + uid(); state.habitos.grupos.push({ id, nombre });
+    return id;
+  }
   const buscar = id => state.tx.find(t => t.id === id);
   document.addEventListener('change', e => {
-    const id = e.target.dataset?.hdestino, t = id && buscar(id), v = e.target.value; if (!t || !v) return;
+    const id = e.target.dataset?.hdestino, t = id && buscar(id); let v = e.target.value; if (!t || !v) return;
+    if (v === 'nuevo' && !(v = crearGrupo())) return render();
     if (t.comercio) { state.habitos.reglas[t.comercio] = v; delete t.destino; } else t.destino = v;
     save(); render(); toast(t.comercio ? `Lo recordaré para ${t.comercio}` : 'Guardado');
   });
   document.addEventListener('click', e => {
     const t = buscar(e.target.closest('[data-hpareja]')?.dataset.hpareja); if (!t) return;
     t.pareja = !esDePareja(t, state.habitos);
+    save(); render();
+  });
+  $('haGrupos').addEventListener('click', e => {
+    const id = e.target.closest('[data-hquitar]')?.dataset.hquitar, h = state.habitos, g = id && h.grupos.find(x => x.id === id);
+    if (!g || !confirm(`¿Quitar el grupo "${g.nombre}"? Sus compras se mantienen y te volveré a preguntar qué son.`)) return;
+    h.grupos = h.grupos.filter(x => x !== g);
+    for (const k of Object.keys(h.reglas)) if (h.reglas[k] === id) delete h.reglas[k];
+    state.tx.forEach(t => { if (t.destino === id) delete t.destino; });
     save(); render();
   });
   $('haGrupos').addEventListener('toggle', e => { const k = e.target.dataset?.hgrupo; if (k) abiertos[e.target.open ? 'add' : 'delete'](k); }, true);

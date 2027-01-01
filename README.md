@@ -94,7 +94,7 @@ Pruebas: `node --test tests/*.test.js`
 ## En qué gasto
 
 - El aviso del banco trae el lugar y el monto, no el producto. `habitos.js` deduce el grupo por el nombre del lugar; en una tienda, lo que cuesta hasta el tope de gasto hormiga cuenta como snack y lo demás como mercado, marcado como probable.
-- Lo que no reconoce lo pregunta una vez por lugar o persona y lo recuerda.
+- Lo que no reconoce lo pregunta una vez por lugar o persona y lo recuerda. El usuario puede crear sus propios grupos; sus nombres quedan en sus datos, no en el repo.
 - No entran gastos fijos, deudas, suscripciones, vivienda, servicios ni publicidad. No cambia la categoría de ningún movimiento.
 - Lo de la pareja se reconoce por su nombre y apellido en Yape o Plin. Una salida marcada con ❤️ suma también en su propio grupo.
 

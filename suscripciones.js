@@ -115,6 +115,7 @@
   };
   const enTexto = t => Object.entries(t).map(([k, n]) => precio(n, k)).join(' + ');
 
+  window.suscripcionesVivas = hoy => listar(state, hoy).filter(f => PAGAN.includes(f.estado) && f.monto > 0);
   window.suscripcionesAvisos = nuevos => sumarAvisos(state.suscripciones, nuevos);
   window.renderSuscripciones = () => {
     const hoy = todayISO(), filas = listar(state, hoy), viejas = filas.filter(f => ['pasada', 'cancelada'].includes(f.estado)), vivas = filas.filter(f => !viejas.includes(f));

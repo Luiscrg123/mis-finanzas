@@ -54,6 +54,7 @@ function normalize(s) {
     ingresos: Array.isArray(s.ingresos) ? s.ingresos : [],
     cobrar: Array.isArray(s.cobrar) ? s.cobrar : [],
     suscripciones: { avisos: [], manuales: [], ajustes: {}, ...s.suscripciones },
+    plan: { diario: 0, ...s.plan, esperados: Array.isArray(s.plan?.esperados) ? s.plan.esperados : [] },
     cuentas: Array.isArray(s.cuentas) ? s.cuentas : [],
     ajenos: Array.isArray(s.ajenos) ? s.ajenos : [],
     habitos: { tope: 15, pareja: '', reglas: {}, ...s.habitos },
@@ -273,6 +274,7 @@ function render() {
   window.renderSuscripciones?.();
   window.renderCorreo?.();
   window.renderCuentas?.();
+  window.renderPlan?.();
   window.renderHabitos?.();
 }
 

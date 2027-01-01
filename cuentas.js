@@ -1,11 +1,13 @@
 'use strict';
 /* Cuánto dinero hay en cada cuenta. El usuario pone el saldo que ve en su banco y desde ahí cada movimiento lo sube o lo baja.
- * Cuenta: { id, nombre, claves, saldo, fecha, vistos }. claves: qué movimientos son suyos ('BCP 1234', 'BBVA', 'Efectivo').
- * vistos: movimientos de ese día que el saldo ya incluía. state.ajenos guarda dinero que mueve una cuenta sin ser gasto ni ingreso:
+ * Cuenta: { id, nombre, claves, saldo, fecha, hora, vistos, contados }. claves: qué movimientos son suyos ('BCP 1234', 'BBVA', 'Efectivo').
+ * vistos: movimientos de ese día que el saldo ya incluía; contados: los que el usuario pidió sumar. hora (de Lima) en que se puso el saldo:
+ * el correo de un pago anterior puede leerse después, y ese pago ya estaba en el saldo del banco. state.ajenos guarda dinero que mueve una cuenta sin ser gasto ni ingreso:
  * traslados propios y pagos de personas fuera de la lista. { id, fecha, monto (con signo), cuenta o cuentaId, desc, propio?, par? } */
 
 /* ---- Funciones puras ---- */
 const porHora = typeof module !== 'undefined' ? require('./hora.js').masReciente : masReciente;
+const horaMov = typeof module !== 'undefined' ? require('./hora.js').horaDe : horaDe;
 const enCentimos = n => Math.round(n * 100) / 100;
 const claveDe = t => t.cuenta || (t.medio === 'Efectivo' ? 'Efectivo' : '');
 const cuentaDeMov = (s, t) => s.cuentas.find(c => c.id === t.cuentaId) || s.cuentas.find(c => c.claves.includes(claveDe(t)));
@@ -16,7 +18,13 @@ function movimientosDeDinero(s) {
   return [...s.tx.filter(t => t.medio !== 'Crédito').map(t => ({ t, id: t.id, correoId: t.correoId, fecha: t.fecha, desc: t.desc || t.categoria, monto: t.tipo === 'ingreso' ? t.monto : -t.monto })),
     ...s.ajenos.filter(a => !enTx.has(a.correoId) && !enTx.has(a.yapeId)).map(a => ({ ...a, t: a, ajeno: true }))];
 }
-const incluido = (c, m) => m.fecha < c.fecha || c.vistos.includes(m.id) || (!!m.correoId && c.vistos.includes(m.correoId));
+const avisosDe = m => [m.id, m.correoId, m.t.yapeId].filter(Boolean);
+function incluido(c, m) {
+  if (m.fecha < c.fecha) return true;
+  if (avisosDe(m).some(k => c.contados?.includes(k))) return false;
+  const h = m.fecha === c.fecha && c.hora && horaMov(m.t);
+  return avisosDe(m).some(k => c.vistos.includes(k)) || (!!h && h <= c.hora);
+}
 
 /* { saldo, lista }. La lista va desde el día en que se puso el saldo; cuenta = false si el saldo ya lo incluía. */
 function estadoCuenta(s, c, hoy) {
@@ -47,8 +55,8 @@ function trasladosSueltos(s, hoy) {
 
 /* Guarda lo que los avisos dicen y no entró como movimiento. propio(x) reconoce los envíos entre cuentas del usuario. */
 function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function' ? parejaYape : () => null, unir = typeof unirYape === 'function' ? unirYape : null) {
-  if (!s.cuentas.length) return 0;
-  const desde = s.cuentas.map(c => c.fecha).sort()[0];
+  /* Lo recibido de otras personas se guarda siempre, porque se ve en Movimientos; lo demás, desde que hay un saldo. */
+  const desde = s.cuentas.map(c => c.fecha).sort()[0] || '9999';
   const ya = new Set([...s.correo.ignorados, ...[...s.tx, ...s.ajenos].flatMap(t => [t.correoId, t.yapeId])].filter(Boolean));
   let n = 0;
   for (const x of items) {
@@ -56,7 +64,7 @@ function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function
     const monto = x.tipo === 'ingreso' ? x.monto : -x.monto;
     const doble = x.moneda === 'PEN' && !s.ajenos.some(a => a.correoId === x.id || a.yapeId === x.id) && !(/^yape-/.test(x.id) && ya.has(x.id)) && pareja(s.ajenos.filter(a => a.monto === monto && !!a.propio === !!propio(x)), x);
     if (doble) { unir(doble, x); ya.add(x.id); continue; }
-    if (ya.has(x.id) || x.fecha < desde || x.medio === 'Crédito' || x.moneda !== 'PEN' || !['gasto', 'ingreso'].includes(x.tipo)) continue;
+    if (ya.has(x.id) || (x.fecha < desde && (x.tipo !== 'ingreso' || propio(x))) || x.medio === 'Crédito' || x.moneda !== 'PEN' || !['gasto', 'ingreso'].includes(x.tipo)) continue;
     const p = propio(x), signo = x.tipo === 'ingreso' ? 1 : -1;
     const a = { id: 'aj-' + x.id, correoId: x.id, fecha: x.fecha, monto: signo * x.monto, cuenta: x.cuenta, desc: p ? (signo > 0 ? 'Llegó de otra cuenta tuya' : 'Enviado a otra cuenta tuya') : 'Recibido de ' + nombreDe(x.comercio) };
     if (p) {
@@ -71,9 +79,10 @@ function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function
 }
 const nombreDe = c => typeof nombreComercio === 'function' ? nombreComercio(c) : c;
 
-function ponerSaldo(s, c, saldo, hoy) {
+const horaLima = () => new Date(Date.now() - 5 * 3600000).toISOString().slice(11, 16);
+function ponerSaldo(s, c, saldo, hoy, hora = horaLima()) {
   const deHoy = movimientosDeDinero(s).filter(m => m.fecha >= hoy);
-  Object.assign(c, { saldo: enCentimos(saldo), fecha: hoy, vistos: deHoy.filter(m => m.fecha === hoy).flatMap(m => m.correoId ? [m.id, m.correoId] : [m.id]) });
+  Object.assign(c, { saldo: enCentimos(saldo), fecha: hoy, hora, contados: [], vistos: deHoy.filter(m => m.fecha === hoy).flatMap(avisosDe) });
 }
 
 if (typeof module !== 'undefined') module.exports = { estadoCuenta, sinCuenta, trasladosSueltos, anotarAjenos, ponerSaldo, cuentaDeMov };
@@ -134,7 +143,7 @@ if (typeof document !== 'undefined') {
         <div class="row-between"><h3>${icono(c.nombre)} ${esc(c.nombre)}</h3><button type="button" data-cu="editar" data-id="${esc(c.id)}">Actualizar saldo</button></div>
         <p class="deuda-monto${saldo < 0 ? ' neg' : ''}">${money(saldo)}</p>
         <details data-cuenta="${esc(c.id)}"${abiertas.has(c.id) ? ' open' : ''}><summary>${n ? `${n} ${n === 1 ? 'movimiento' : 'movimientos'} desde el ${dia(c.fecha)}` : `Sin cambios desde el ${dia(c.fecha)}`}</summary>
-          <ul class="legend cuenta-movs"><li>Saldo que pusiste el ${dia(c.fecha)}<span class="val">${money(c.saldo)}</span></li>
+          <ul class="legend cuenta-movs"><li>Saldo que pusiste el ${dia(c.fecha)}${c.hora ? ` a las ${esc(c.hora)}` : ''}<span class="val">${money(c.saldo)}</span></li>
           ${lista.map(m => `<li class="${m.cuenta ? '' : 'muted'}"><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}${m.cuenta ? '' : ' <span class="tag">ya estaba en tu saldo</span>'}</span>${signo(m.monto)}<button class="icon" data-cu="${m.cuenta ? 'excluir' : 'contar'}" data-id="${esc(c.id)}" data-mov="${esc(m.id)}" title="${m.cuenta ? 'Ya estaba en mi saldo' : 'Contarlo'}" aria-label="${m.cuenta ? 'Ya estaba en mi saldo' : 'Contarlo'}">${m.cuenta ? '✕' : '↺'}</button></li>`).join('')}</ul>${n ? '<p class="kpi-note">Toca ✕ si un movimiento ya estaba en el saldo que pusiste. No se borra.</p>' : ''}</details>
       </div>`;
     }).join('');
@@ -166,6 +175,7 @@ if (typeof document !== 'undefined') {
     if (!c || !confirm(`¿Quitar "${c.nombre}"? Tus movimientos se mantienen.`)) return;
     state.cuentas = state.cuentas.filter(x => x !== c);
     state.tx.forEach(t => { if (t.cuentaId === c.id) delete t.cuentaId; });
+    state.ajenos.forEach(a => { if (a.cuentaId === c.id && a.correoId && !a.propio) delete a.cuentaId; }); // sigue en Movimientos
     state.ajenos = state.ajenos.filter(a => a.cuentaId !== c.id);
     save(); render(); abrirForm(null);
   };
@@ -197,7 +207,8 @@ if (typeof document !== 'undefined') {
     if (!c) return;
     if (cu === 'editar') return abrirForm(c);
     const m = estadoCuenta(state, c, todayISO()).lista.find(x => x.id === mov); if (!m) return;
-    if (cu === 'excluir') c.vistos.push(m.id); else c.vistos = c.vistos.filter(v => v !== m.id && v !== m.correoId);
+    const suyos = avisosDe(m), sin = l => (l || []).filter(v => !suyos.includes(v));
+    if (cu === 'excluir') { c.vistos.push(...suyos); c.contados = sin(c.contados); } else { c.vistos = sin(c.vistos); c.contados = [...sin(c.contados), ...suyos]; }
     save(); render();
   });
 

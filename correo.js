@@ -80,8 +80,8 @@ const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/
   && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
 
 /* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
-const LECTOR = 4;
-const LECTOR_DESDE = '2026-12-31'; // los formatos nuevos solo aparecen en correos recientes: se relee desde una semana antes, no todo
+const LECTOR = 5;
+const LECTOR_DESDE = '2026-11-08'; // se relee desde una semana antes, no todo. La versión 5 trae lo recibido desde noviembre, que antes no se guardaba
 /* Desde cuándo leer al reconocer un formato nuevo. La versión 3 releía todo y podía cortarse: si ya había movimientos del correo, tampoco hace falta. */
 function ultimaParaLector(c, tx) {
   const completa = c.ultima || (c.lector === 3 && tx.some(t => t.correoId && !/^(yape|sip)-/.test(t.correoId)));
@@ -381,7 +381,7 @@ if (typeof document !== 'undefined') {
       state.correo.lectura = { leidos: av.leidos, nuevos: r.nuevos, propios: r.propios, otros: r.otros };
       state.correo.nota = [notaDolares(), av.sinLeer && `${av.sinLeer} avisos con un formato que no reconozco.`].filter(Boolean).join(' ');
       save(); render();
-      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, r.cobrados && `${r.cobrados} ${r.cobrados === 1 ? 'pago' : 'pagos'} de lo que te deben`, state.correo.sinMonto.length > faltaban && 'un yapeo al que le falta el monto', deudas].filter(Boolean).join(', ');
+      const hay = [r.nuevos && `${r.nuevos} movimientos nuevos`, r.recibidos && `${r.recibidos} ${r.recibidos === 1 ? 'pago recibido' : 'pagos recibidos'}`, r.cobrados && `${r.cobrados} ${r.cobrados === 1 ? 'pago' : 'pagos'} de lo que te deben`, state.correo.sinMonto.length > faltaban && 'un yapeo al que le falta el monto', deudas].filter(Boolean).join(', ');
       if (manual || hay) toast(hay ? hay + ' desde tu correo' : 'Todo al día');
       window.sipTraer?.();
     } catch (err) {
@@ -396,7 +396,9 @@ if (typeof document !== 'undefined') {
     const c = state.correo;
     const todos = sinEcoYape(state, [...new Map([...c.pendientes, ...items].filter(itemValido).map(x => [x.id, x])).values()]);
     const r = aplicarAvisos(state, todos, uid);
+    const antes = recibidos().length;
     window.cuentasAnotar?.(todos);
+    r.recibidos = Math.max(0, recibidos().length - antes);
     const vistos = new Set([...c.ignorados, ...state.tx.map(t => t.correoId)]);
     c.pendientes = c.tc > 0 ? [] : todos.filter(x => x.moneda === 'USD' && !vistos.has(x.id) && !esPropio(x.comercio, c.nombre));
     return r;
@@ -437,7 +439,7 @@ if (typeof document !== 'undefined') {
     $('coTotal').innerHTML = s.total
       ? `<strong>${s.total} movimientos</strong> traídos de tu correo, del ${dia(s.desde)} al ${dia(s.hasta)}. ${s.cuentas.map(([k, n]) => `${esc(c.cuentas[k] || k)}: ${n}`).join(' · ')}`
       : c.ultima ? 'Todavía no hay movimientos traídos de tu correo.' : '';
-    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} pagos recibidos no cuentan como ingreso porque no son de tu lista o son anteriores a tu fecha` : ''}.` : '';
+    $('coLectura').textContent = l ? `En la última lectura: ${l.leidos} avisos leídos, ${l.nuevos} movimientos nuevos${l.propios ? ` y ${l.propios} envíos entre tus cuentas que no se cuentan` : ''}${l.otros ? `; ${l.otros} pagos recibidos se ven en Movimientos pero no suman como ingreso` : ''}.` : '';
     $('coVer').hidden = !s.total;
     $('coSync').disabled = sincronizando;
     const cuentas = [...new Set(state.tx.map(t => t.cuenta).filter(Boolean))].sort();
@@ -493,7 +495,7 @@ if (typeof document !== 'undefined') {
     Object.assign(state.correo, { url: '', clave: '', ultima: 0, nota: '', pendientes: [], lectura: null, dni: '' }); save(); renderCorreo();
   };
 
-  const alVolver = () => { if (!document.hidden && Date.now() - (state.correo.ultima || 0) > 5 * 60000) sincronizar(false); };
+  const alVolver = () => { if (!document.hidden && ((state.correo.lector || 0) < LECTOR || Date.now() - (state.correo.ultima || 0) > 5 * 60000)) sincronizar(false); };
   document.addEventListener('visibilitychange', alVolver);
   window.correoAlVolver = alVolver;
   renderCorreo(); alVolver();

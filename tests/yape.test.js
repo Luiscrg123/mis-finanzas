@@ -96,7 +96,7 @@ test('si falta el monto lo pide, y deja de pedirlo cuando el pago ya entró', ()
 });
 const { ultimaParaLector } = require('../correo.js');
 test('un formato nuevo relee lo reciente, y todo solo si nunca se terminó de leer', () => {
-  const corte = Date.parse('2026-12-31'), del = [{ correoId: 'e1' }];
+  const corte = Date.parse('2026-11-08'), del = [{ correoId: 'e1' }];
   assert.strictEqual(ultimaParaLector({ ultima: corte + 5, lector: 2 }, del), corte);
   assert.strictEqual(ultimaParaLector({ ultima: corte - 5, lector: 2 }, del), corte - 5);
   assert.strictEqual(ultimaParaLector({ ultima: 0, lector: 3 }, del), corte);
@@ -146,4 +146,21 @@ test('reconoce a quien paga por el nombre corto de Yape', () => {
   const { esPagador } = require('../correo.js');
   assert.ok(esPagador('Eva Rojas', 'Yape de Eva Roj')); assert.ok(esPagador('Ing. Eva', 'Eva Roj'));
   for (const no of ['Eva Paz', 'Ana Roj', 'Roj', 'Eva Ro']) assert.ok(!esPagador('Eva Rojas', no), no);
+});
+test('lo recibido de alguien fuera de la lista se guarda aunque no haya cuentas o sea anterior al saldo', () => {
+  const x = recibe('Leo Gil* te envió un pago por S/ 5.').items[0], bcp = { ...x, id: gmailId('2026-03-06T19:42:20Z'), comercio: 'Gil Mora Leo', persona: undefined };
+  const sin = estado(); sin.cuentas = []; aplicar(sin, [x]); aplicar(sin, [bcp, x]);
+  assert.deepStrictEqual(sin.ajenos.map(a => [a.monto, a.desc, !!a.propio]), [[5, 'Recibido de Leo Gil', false]]); assert.strictEqual(sin.tx.length, 0);
+  const propio = { ...bcp, id: 'p1', comercio: 'Ana Maria Perez Soto' }; aplicar(sin, [propio]); assert.strictEqual(sin.ajenos.length, 1);
+  const s = estado(); aplicar(s, [{ ...bcp, fecha: '2026-02-10' }]); assert.strictEqual(s.ajenos.length, 1); assert.strictEqual(saldo(s), 500); // no cambia el saldo
+  s.correo.pagadores.push('Leo Gil'); aplicar(s, [{ ...bcp, fecha: '2026-02-10' }]); assert.strictEqual(s.tx.length, 1); // al agregarlo a la lista pasa a ingreso
+});
+test('un yapeo anterior al saldo no se suma aunque su correo se lea después', () => {
+  const { ponerSaldo } = require('../cuentas.js');
+  const s = estado(), x = (iso, n = 1) => recibe(`Leo Gil* te envió un pago por S/ ${n}.`, iso).items[0];
+  ponerSaldo(s, s.cuentas[0], 206.5, '2026-03-06', '15:00');
+  aplicar(s, [x('2026-03-06T19:53:00Z')]); assert.strictEqual(saldo(s), 206.5); // 2:53 p. m., ya estaba en el banco
+  aplicar(s, [x('2026-03-06T20:10:00Z', 5)]); assert.strictEqual(saldo(s), 211.5); // 3:10 p. m., llegó después
+  s.cuentas[0].contados = [s.ajenos[0].id]; assert.strictEqual(saldo(s), 212.5); // el usuario pidió contarlo
+  const viejo = estado(); viejo.cuentas[0].fecha = '2026-03-06'; aplicar(viejo, [x('2026-03-06T19:53:00Z')]); assert.strictEqual(saldo(viejo), 501); // saldo sin hora: como antes
 });

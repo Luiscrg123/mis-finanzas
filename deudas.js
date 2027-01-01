@@ -143,14 +143,14 @@ function aplicarDeudas(s, items, nuevoId) {
   const recibos = validos.filter(x => x.tipo === 'recibo' && FECHA_ISO.test(x.vence) && FECHA_ISO.test(x.hasta) && Number.isFinite(x.monto) && x.monto >= 0);
   for (const x of recibos.sort((a, b) => a.vence.localeCompare(b.vence))) {
     if (s.correo.ignorados.includes(x.id)) continue;
-    const d = s.deudas.find(d => d.tipo === 'tarjeta' && nombreCoincide(d, x.emisor)), nuevo = { vence: x.vence, monto: x.monto, correoId: x.id, correoMonto: x.monto };
+    const d = s.deudas.find(d => d.tipo === 'tarjeta' && nombreCoincide(d, x.emisor)), nuevo = { vence: x.vence, monto: x.monto, correoId: x.id, correoMonto: x.monto, ...(x.minimo >= 0 && { minimo: x.minimo }) };
     if (!d) {
       if (!x.monto) continue;
       s.deudas.push({ id: nuevoId(), tipo: 'tarjeta', nombre: 'Tarjeta ' + x.emisor, linea: 0, cierre: +x.hasta.slice(8), dia: +x.vence.slice(8), comprasAnotadas: false, recibos: [nuevo] });
       r.nuevas++; continue;
     }
     const ya = d.recibos.find(y => y.correoId === x.id);
-    if (ya) { ya.correoMonto = x.monto; continue; } // ya aplicado: respeta lo que se haya corregido a mano
+    if (ya) { ya.correoMonto = x.monto; if (x.minimo >= 0) ya.minimo ??= x.minimo; continue; } // ya aplicado: respeta lo que se haya corregido a mano
     const mismo = d.recibos.find(y => y.vence.slice(0, 7) === x.vence.slice(0, 7));
     if (mismo) {
       if (mismo.monto !== x.monto || mismo.vence !== x.vence) r.actualizadas++;
@@ -220,6 +220,7 @@ if (typeof document !== 'undefined') {
       return `<form class="form-grid deuda-panel" data-form="recibo" data-id="${esc(d.id)}">
         <label>${nuevo ? 'Monto del nuevo recibo' : 'Monto del recibo'} (S/) <input type="number" id="deMonto" step="0.01" min="0" required value="${nuevo ? '' : e.recibo.monto ?? ''}"></label>
         <label>Último día de pago <input type="date" id="deFecha" required value="${nuevo ? e.proximo : e.recibo.vence}"></label>
+        <label>Pago mínimo (S/) <input type="number" id="deMinimo" step="0.01" min="0" placeholder="Opcional" value="${nuevo ? '' : e.recibo.minimo ?? ''}"></label>
         <label>Línea utilizada hoy (S/) <input type="number" id="deUsada" step="0.01" min="0" placeholder="Opcional"></label>
         <div class="form-actions"><button type="submit" class="primary">Guardar</button><button type="button" data-de="cerrar">Cancelar</button></div></form>`;
     }
@@ -345,6 +346,8 @@ if (typeof document !== 'undefined') {
       const anterior = e.nuevoCiclo ? e.recibo.vence : d.recibos.at(-2)?.vence;
       if (anterior && fecha <= anterior) return toast('La fecha debe ser posterior a la del recibo anterior');
       if (e.nuevoCiclo) d.recibos.push({ vence: fecha, monto }); else Object.assign(d.recibos.at(-1), { vence: fecha, monto });
+      const minimo = num('deMinimo'), r = d.recibos.at(-1);
+      if (minimo >= 0) r.minimo = minimo; else delete r.minimo;
       const usada = num('deUsada');
       if (usada >= 0) d.usada = { monto: usada, fecha: todayISO(), vistos: pagosDe(d, state.tx).map(t => t.id) };
       return listo('Montos guardados');

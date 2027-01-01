@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=30">
+  <link rel="stylesheet" href="styles.css?v=31">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -33,6 +33,7 @@
   <nav class="tabs">
     <button data-tab="resumen" class="active">Resumen</button>
     <button data-tab="cuentas">Cuentas</button>
+    <button data-tab="habitos">En qué gasto</button>
     <button data-tab="movimientos">Movimientos</button>
     <button data-tab="ingresos">Ingresos</button>
     <button data-tab="fijos">Gastos fijos</button>
@@ -89,6 +90,12 @@
         <div class="kpi"><div class="kpi-ico" style="background:#fee2e2">🛒</div><div><span>Gastos</span><strong id="kpiGastos" class="neg">S/ 0.00</strong><div class="spark" id="sparkOut"></div></div></div>
         <div class="kpi"><div class="kpi-ico" style="background:#dbeafe">⚖️</div><div><span>Balance</span><strong id="kpiBalance">S/ 0.00</strong><div class="spark" id="sparkBal"></div></div></div>
         <div class="kpi"><div class="kpi-ico" style="background:#fef3c7">🐷</div><div><span>Tasa de ahorro</span><strong id="kpiAhorro">0%</strong><div class="kpi-note" id="kpiAhorroNote"></div></div></div>
+      </div>
+
+      <div class="card" id="haResumen" hidden>
+        <div class="row-between"><h3>🐜 Gastos hormiga</h3><button type="button" id="haVer">Ver en qué</button></div>
+        <p class="deuda-monto" id="haResumenTotal"></p>
+        <p class="kpi-note" id="haResumenNota"></p>
       </div>
 
       <div class="card" id="deResumen" hidden>
@@ -183,6 +190,34 @@
           <label>Monto (S/) <input type="number" id="cuMonto" step="0.01" min="0.01" required></label>
           <div class="form-actions"><button type="submit" class="primary">Pasar</button></div>
         </form>
+      </div>
+    </section>
+
+    <!-- EN QUÉ GASTO -->
+    <section id="tab-habitos" class="tab">
+      <div id="haVacio" class="empty"><div class="empty-art">🐜</div><p><span id="haVacioTexto"></span><br><button type="button" id="haAnterior">Ver el mes anterior</button></p></div>
+      <div id="haLleno">
+        <div class="card">
+          <h2>🐜 Gastos hormiga</h2>
+          <p class="deuda-monto cuenta-total" id="haHormiga"></p>
+          <p class="muted" id="haHormigaNota"></p>
+          <div id="haLugares"></div>
+          <label class="habito-tope">Contar como hormiga las compras de hasta S/ <input type="number" id="haTope" step="0.5" min="0.5" inputmode="decimal"></label>
+        </div>
+        <div class="card" id="haDudas">
+          <h2>¿Qué son estos gastos?</h2>
+          <p class="muted" id="haDudasTotal"></p>
+          <ul id="haDudasLista" class="legend habito-lista"></ul>
+        </div>
+        <div id="haGrupos" class="grid2"></div>
+        <p class="muted small-print">Si cambias qué es una compra, vale para todas las de ese lugar. 🤍 marca solo esa compra. Aquí no entran tus gastos fijos, deudas, suscripciones, servicios ni publicidad.</p>
+      </div>
+      <div class="card">
+        <h2>❤️ Mi pareja</h2>
+        <p class="deuda-monto" id="haParejaTotal"></p>
+        <p class="muted" id="haParejaNota"></p>
+        <div class="form-grid"><label class="wide">Su nombre y apellido, como sale en Yape o Plin <input type="text" id="haPareja" maxlength="80" autocomplete="off"></label></div>
+        <ul id="haParejaLista" class="legend habito-lista"></ul>
       </div>
     </section>
 
@@ -482,16 +517,17 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="hora.js?v=30"></script>
-  <script src="nube.js?v=30"></script>
-  <script src="app.js?v=30"></script>
-  <script src="cobrar.js?v=30"></script>
-  <script src="correo.js?v=30"></script>
-  <script src="deudas.js?v=30"></script>
-  <script src="ingresos.js?v=30"></script>
-  <script src="suscripciones.js?v=30"></script>
-  <script src="sip.js?v=30"></script>
-  <script src="cuentas.js?v=30"></script>
-  <script src="plan.js?v=30"></script>
+  <script src="hora.js?v=31"></script>
+  <script src="nube.js?v=31"></script>
+  <script src="app.js?v=31"></script>
+  <script src="cobrar.js?v=31"></script>
+  <script src="correo.js?v=31"></script>
+  <script src="deudas.js?v=31"></script>
+  <script src="ingresos.js?v=31"></script>
+  <script src="suscripciones.js?v=31"></script>
+  <script src="sip.js?v=31"></script>
+  <script src="cuentas.js?v=31"></script>
+  <script src="plan.js?v=31"></script>
+  <script src="habitos.js?v=31"></script>
 </body>
 </html>

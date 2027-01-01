@@ -22,6 +22,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Ingresos fijos por semana o por mes, con botón "Lo recibí".
 - Por cobrar: quién te debe y cuánto, con pagos parciales. No cuenta como ingreso hasta que te pagan.
 - Cuentas: pones el saldo de cada una, tus movimientos lo suben o lo bajan y ves el total. Lo pagado con tarjeta de crédito no baja el saldo hasta que pagas el recibo.
+- En qué gasto: gastos hormiga, snacks, salidas a comer, entretenimiento y lo que gastas en tu pareja, con los lugares donde más se repite.
 - Deudas: préstamos en cuotas y tarjetas de crédito, con lo que falta pagar y cuándo vence.
 - Suscripciones: próximos cobros, pruebas por terminar y aviso si una cancelada vuelve a cobrar.
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
@@ -90,11 +91,18 @@ Pruebas: `node --test tests/*.test.js`
 - El script también lee tres tipos de correo: prueba por terminar (Stripe), renovación automática (GoDaddy) y vencimiento (CapCut). Otro formato se agrega en `interpretarSuscripcion()`.
 - No crea movimientos: solo avisa. Marcar una como cancelada no la cancela en el servicio.
 
+## En qué gasto
+
+- El aviso del banco trae el lugar y el monto, no el producto. `habitos.js` deduce el grupo por el nombre del lugar; en una tienda, lo que cuesta hasta el tope de gasto hormiga cuenta como snack y lo demás como mercado, marcado como probable.
+- Lo que no reconoce lo pregunta una vez por lugar o persona y lo recuerda.
+- No entran gastos fijos, deudas, suscripciones, vivienda, servicios ni publicidad. No cambia la categoría de ningún movimiento.
+- Lo de la pareja se reconoce por su nombre y apellido en Yape o Plin. Una salida marcada con ❤️ suma también en su propio grupo.
+
 ## Publicar en GitHub Pages
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `hora.js`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `hora.js`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js`, `habitos.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

@@ -57,6 +57,7 @@ function normalize(s) {
     plan: { diario: 0, ...s.plan, esperados: Array.isArray(s.plan?.esperados) ? s.plan.esperados : [] },
     cuentas: Array.isArray(s.cuentas) ? s.cuentas : [],
     ajenos: Array.isArray(s.ajenos) ? s.ajenos : [],
+    habitos: { tope: 15, pareja: '', reglas: {}, ...s.habitos },
     cats: s.cats && s.cats.gasto && s.cats.ingreso ? s.cats : structuredClone(DEFAULT_CATS),
     correo: normalizeCorreo(s.correo),
   };
@@ -273,6 +274,7 @@ function render() {
   window.renderCorreo?.();
   window.renderCuentas?.();
   window.renderPlan?.();
+  window.renderHabitos?.();
 }
 
 function renderSummary() {

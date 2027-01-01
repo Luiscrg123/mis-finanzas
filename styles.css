@@ -201,3 +201,4 @@ body.cerrado > :not(.puerta):not(#toast) { display: none !important; }
 .habito-lista select { max-width: 190px; padding: 5px 8px; font-size: 13px; }
 .habito-tope { display: block; margin-top: 12px; } .habito-tope input { width: 80px; }
 @media (max-width: 400px) { #haGrupos { grid-template-columns: 1fr; } }
+.bc-linea { display: block; margin-top: 6px; }

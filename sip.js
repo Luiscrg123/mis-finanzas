@@ -102,16 +102,17 @@ if (typeof document !== 'undefined') {
     script: 'Falta actualizar el script de tu correo. Los pasos están en Respaldo.',
     suma: 'Los movimientos del PDF no suman lo que dice el recibo, así que no agregué nada.',
   };
-  async function leerPdf(datos, password) {
+  async function paginas(datos, password) {
     const pdfjs = await import('./lib/pdfjs/pdf.min.mjs').catch(() => { throw new Error('lector'); });
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('lib/pdfjs/pdf.worker.min.mjs', location.href).href;
     const tarea = pdfjs.getDocument({ data: datos, password, isEvalSupported: false, verbosity: 0 });
     try {
-      const pdf = await tarea.promise, filas = [];
-      for (let p = 1; p <= pdf.numPages; p++) filas.push(...filasDePdf((await (await pdf.getPage(p)).getTextContent()).items));
-      return filas;
+      const pdf = await tarea.promise, lista = [];
+      for (let p = 1; p <= pdf.numPages; p++) lista.push((await (await pdf.getPage(p)).getTextContent()).items);
+      return lista;
     } finally { tarea.destroy(); }
   }
+  const leerPdf = async (datos, password) => (await paginas(datos, password)).flatMap(filasDePdf);
   const dia = f => f.split('-').reverse().join('/');
   /* Estados que llegaron al correo y cuyas compras aún no se cargan, del más antiguo al más nuevo. */
   const porCargar = () => state.correo.url && state.correo.script >= 6
@@ -121,6 +122,9 @@ if (typeof document !== 'undefined') {
   /* La clave solo se recuerda con el ingreso de Google activo: viaja con los datos al Drive privado. */
   const guardada = () => window.nube ? state.correo.dni || '' : '';
   let ocupado = false;
+  /* Lo usa también bcp.js: la clave de ambos bancos es el DNI. */
+  window.pdfPaginas = paginas;
+  window.clavePdf = { leer: guardada, guardar: k => { if (window.nube) state.correo.dni = k; }, olvidar: () => { if (guardada()) { state.correo.dni = ''; save(); } }, falla: err => falla(err) };
 
   window.renderSip = () => {
     const faltan = porCargar(), clave = guardada();

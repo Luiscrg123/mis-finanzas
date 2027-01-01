@@ -91,6 +91,15 @@ Pruebas: `node --test tests/*.test.js`
 - El script también lee tres tipos de correo: prueba por terminar (Stripe), renovación automática (GoDaddy) y vencimiento (CapCut). Otro formato se agrega en `interpretarSuscripcion()`.
 - No crea movimientos: solo avisa. Marcar una como cancelada no la cancela en el servicio.
 
+## Estado de cuenta del BCP
+
+`bcp.js` lee en el navegador el PDF mensual de la cuenta de ahorros (Cuentas → Cargar estado de cuenta del BCP).
+
+- El estado trae todos los movimientos, así que cada aviso ya guardado se enlaza con su fila (`bancoId`) y solo se agrega lo que falta. Cargarlo dos veces no repite nada.
+- Lo que va a tu nombre es un traslado. Lo recibido suma como ingreso solo si es de tu lista de Ingresos.
+- Si las filas no suman los totales impresos, no agrega nada.
+- El saldo final reemplaza al que pusiste en esa cuenta hasta ese día.
+
 ## En qué gasto
 
 - El aviso del banco trae el lugar y el monto, no el producto. `habitos.js` deduce el grupo por el nombre del lugar; en una tienda, lo que cuesta hasta el tope de gasto hormiga cuenta como snack y lo demás como mercado, marcado como probable.
@@ -102,7 +111,7 @@ Pruebas: `node --test tests/*.test.js`
 
 Settings → Pages → Source: *Deploy from a branch* → Branch `main`, carpeta `/ (root)` → Save.
 
-Al publicar cambios en `styles.css`, `hora.js`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js`, `habitos.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
+Al publicar cambios en `styles.css`, `hora.js`, `nube.js`, `app.js`, `correo.js`, `deudas.js`, `ingresos.js`, `cobrar.js`, `suscripciones.js`, `cuentas.js`, `habitos.js`, `bcp.js` o `sip.js`, sube el número `?v=` en `index.html`. Así el navegador no usa la copia anterior guardada.
 
 ## Uso local
 

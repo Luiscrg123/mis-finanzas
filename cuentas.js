@@ -66,7 +66,7 @@ function anotarAjenos(s, items, propio, pareja = typeof parejaYape === 'function
     if (doble) { unir(doble, x); ya.add(x.id); continue; }
     if (ya.has(x.id) || (x.fecha < desde && (x.tipo !== 'ingreso' || propio(x))) || x.medio === 'Crédito' || x.moneda !== 'PEN' || !['gasto', 'ingreso'].includes(x.tipo)) continue;
     const p = propio(x), signo = x.tipo === 'ingreso' ? 1 : -1;
-    const a = { id: 'aj-' + x.id, correoId: x.id, fecha: x.fecha, monto: signo * x.monto, cuenta: x.cuenta, desc: p ? (signo > 0 ? 'Llegó de otra cuenta tuya' : 'Enviado a otra cuenta tuya') : 'Recibido de ' + nombreDe(x.comercio) };
+    const a = { id: 'aj-' + x.id, correoId: x.id, fecha: x.fecha, monto: signo * x.monto, cuenta: x.cuenta, desc: x.desc || (p ? (signo > 0 ? 'Llegó de otra cuenta tuya' : 'Enviado a otra cuenta tuya') : 'Recibido de ' + nombreDe(x.comercio)) };
     if (p) {
       a.propio = true;
       /* Si ya se había indicado a mano la otra cuenta, el aviso del banco reemplaza ese apunte. */
@@ -99,7 +99,7 @@ if (typeof document !== 'undefined') {
 
   const nombreBanco = window.correoCuenta;
   window.correoCuenta = t => (t.medio !== 'Crédito' && cuentaDeMov(state, t)?.nombre) || nombreBanco?.(t) || '';
-  window.cuentasAnotar = items => anotarAjenos(state, items, x => x.tipo === 'ingreso' ? envioPropio(x.comercio, state.correo.nombre) : esPropio(x.comercio, state.correo.nombre));
+  window.cuentasAnotar = items => anotarAjenos(state, items, x => x.propio || (x.tipo === 'ingreso' ? envioPropio(x.comercio, state.correo.nombre) : esPropio(x.comercio, state.correo.nombre)));
 
   /* Campo Cuenta del formulario de movimientos. */
   window.cuentasCampo = t => {

@@ -4,7 +4,7 @@
  * state.suscripciones = { avisos: [del correo], manuales: [anotadas a mano], ajustes: { idCobroOAviso: { estado, fecha } } } */
 (() => {
   const meses = typeof module !== 'undefined' ? require('./deudas.js').masMeses : masMeses;
-  const SERVICIO = /SPOTIFY|NETFLIX|ANTHROPIC|CLAUDE|OPENAI|CHATGPT|YOUTUBE|DISNEY|ICLOUD|MICROSOFT|CAPCUT|GOOGLE ONE|CANVA|ADOBE|DUALHOOK|HBO|CRUNCHYROLL/;
+  const SERVICIO = /SPOTIFY|NETFLIX|ANTHROPIC|CLAUDE|OPENAI|CHATGPT|YOUTUBE|DISNEY|ICLOUD|MICROSOFT|CAPCUT|GOOGLE ONE|CANVA|ADOBE|DUALHOOK|HBO|CRUNCHYROLL|UPWORK/;
   const NOMBRES = [[/CLAUDE/, 'Claude'], [/CHATGPT|OPENAI/, 'ChatGPT / OpenAI'], [/SPOTIFY/, 'Spotify'], [/NETFLIX/, 'Netflix'], [/CAPCUT/, 'CapCut'], [/GOOGLE ONE/, 'Google One']];
 
   /* ---- Funciones puras ---- */
@@ -55,6 +55,8 @@
     for (const c of grupos) {
       const u = c.cobros.at(-1), aj = ajuste(c.cobros.map(t => t.id)), proximo = meses(u.fecha, c.cada === 'anio' ? 12 : 1);
       if (aj?.estado === 'oculta') continue;
+      /* Si un correo ya dice cuándo y cuánto será el próximo cobro, se muestra ese aviso y no el cálculo. */
+      if (!aj && sus.avisos.some(a => a.tipo !== 'vence' && ajuste([a.id])?.estado !== 'oculta' && mismoServicio(a.servicio, c.servicio) && Math.abs(dias(a.fecha, proximo)) <= 4 && dias(a.fecha, hoy) <= 7)) continue;
       const estado = aj?.estado === 'cancelada' ? (u.fecha > aj.fecha ? 'cobrada' : 'cancelada') : dias(proximo, hoy) > 7 ? 'pasada' : c.cobros.length > 1 ? 'activa' : 'confirmar';
       filas.push({ id: u.id, nombre: c.servicio, estado, monto: u.monto, moneda: 'PEN', cada: c.cada, proximo, ultimo: u.fecha, veces: c.cobros.length });
     }

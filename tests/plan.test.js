@@ -50,3 +50,8 @@ test('gasto diario: sin fijos, deudas, suscripciones ni compras a crédito', () 
   assert.strictEqual(gastoDiario({ tx: [g(), g({ fijoId: 'f' }), g({ medio: 'Crédito' }), g({ categoria: 'Suscripciones' }), g({ fecha: '2026-01-01' })] }, HOY), 10);
   assert.strictEqual(gastoDiario({ tx: [] }, HOY), 0);
 });
+test('persona: entra al plan solo si tiene fecha, y no tapa un gasto fijo del mismo nombre', () => {
+  const con = vence => planDeudas(estado(1000, { fijos: [{ id: 'f', nombre: 'Clases Rosa', monto: 40, dia: 20 }], deudas: [{ id: 'q', tipo: 'persona', nombre: 'Rosa Ejemplo', monto: 150, vence, desde: HOY }] }), HOY);
+  assert.deepStrictEqual([con('').totalPagos, con('').sinFecha], [40, [{ nombre: 'Rosa Ejemplo', monto: 150 }]]);
+  assert.deepStrictEqual([con('2026-03-12').totalPagos, con('2026-03-12').sinFecha], [190, []]);
+});

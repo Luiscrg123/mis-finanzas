@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=39">
+  <link rel="stylesheet" href="styles.css?v=40">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -388,7 +388,7 @@
         </div>
       </div>
       <div id="deLista" class="grid2"></div>
-      <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas o una tarjeta de crédito y verás cuánto debes y cuándo vence.</span></p></div>
+      <div id="deVacio" class="empty"><div class="empty-art">💳</div><p>Aún no registras deudas.<br><span class="muted">Agrega un préstamo en cuotas, una tarjeta de crédito o lo que te prestó una persona y verás cuánto debes y cuándo vence.</span></p></div>
       <div class="card">
         <h2>Cargar estado de cuenta Sip</h2>
         <p class="muted">Agrega tus compras una por una y el recibo por pagar. El PDF se abre en este navegador; el archivo no se guarda.<span data-sin-nube> La clave tampoco.</span><span data-con-nube hidden> La clave se escribe una sola vez y queda en tu Drive privado.</span></p>
@@ -411,15 +411,18 @@
         <form id="deForm" class="form-grid">
           <input type="hidden" id="deId">
           <label>Tipo
-            <select id="deTipo"><option value="prestamo">Préstamo en cuotas</option><option value="tarjeta">Tarjeta de crédito</option></select>
+            <select id="deTipo"><option value="prestamo">Préstamo en cuotas</option><option value="tarjeta">Tarjeta de crédito</option><option value="persona">Préstamo de una persona</option></select>
           </label>
-          <label class="wide">Nombre <input type="text" id="deNombre" maxlength="60" required></label>
+          <label class="wide"><span id="deNombreTexto">Nombre</span> <input type="text" id="deNombre" maxlength="60" required></label>
           <label data-de-tipo="prestamo">Cuota mensual (S/) <input type="number" id="deCuota" step="0.01" min="0.01" required></label>
           <label data-de-tipo="prestamo">Número de cuotas <input type="number" id="deCuotas" min="1" max="600" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Cuotas ya pagadas <input type="number" id="dePrevias" min="0" max="599" value="0" required></label>
           <label data-de-tipo="prestamo" data-alta="sinPagos">Próximo vencimiento <input type="date" id="dePrimera" required></label>
           <p id="deAviso" class="aviso" role="status" hidden></p>
           <label data-de-tipo="prestamo">Última cuota (S/) <input type="number" id="deUltima" step="0.01" min="0.01" placeholder="Si es distinta"></label>
+          <label data-de-tipo="persona">¿Cuánto le debes? (S/) <input type="number" id="deDebo" step="0.01" min="0.01" required></label>
+          <label data-de-tipo="persona">Fecha de pago (opcional) <input type="date" id="deHasta"></label>
+          <label data-de-tipo="persona" class="check wide"><input type="checkbox" id="deUsado"> Ya anoté en la app lo que gasté con ese dinero (así devolverlo no suma otra vez)</label>
           <label data-de-tipo="tarjeta">Línea de crédito (S/) <input type="number" id="deLinea" step="0.01" min="0"></label>
           <label data-de-tipo="tarjeta">Día de cierre <input type="number" id="deCierre" min="1" max="31" required></label>
           <label data-de-tipo="tarjeta" data-alta="siempre">Último día de pago <input type="date" id="deVence" required></label>
@@ -529,18 +532,18 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="hora.js?v=39"></script>
-  <script src="nube.js?v=39"></script>
-  <script src="app.js?v=39"></script>
-  <script src="cobrar.js?v=39"></script>
-  <script src="correo.js?v=39"></script>
-  <script src="deudas.js?v=39"></script>
-  <script src="ingresos.js?v=39"></script>
-  <script src="suscripciones.js?v=39"></script>
-  <script src="sip.js?v=39"></script>
-  <script src="cuentas.js?v=39"></script>
-  <script src="bcp.js?v=39"></script>
-  <script src="plan.js?v=39"></script>
-  <script src="habitos.js?v=39"></script>
+  <script src="hora.js?v=40"></script>
+  <script src="nube.js?v=40"></script>
+  <script src="app.js?v=40"></script>
+  <script src="cobrar.js?v=40"></script>
+  <script src="correo.js?v=40"></script>
+  <script src="deudas.js?v=40"></script>
+  <script src="ingresos.js?v=40"></script>
+  <script src="suscripciones.js?v=40"></script>
+  <script src="sip.js?v=40"></script>
+  <script src="cuentas.js?v=40"></script>
+  <script src="bcp.js?v=40"></script>
+  <script src="plan.js?v=40"></script>
+  <script src="habitos.js?v=40"></script>
 </body>
 </html>

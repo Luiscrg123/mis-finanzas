@@ -1,8 +1,9 @@
 'use strict';
-/* Deudas: préstamos en cuotas y tarjetas de crédito.
+/* Deudas: préstamos en cuotas, tarjetas de crédito y dinero que prestó una persona.
  * Un pago es siempre un movimiento de state.tx con deudaId; aquí no se guarda una copia, así que no puede contarse dos veces.
  * Préstamo: { id, tipo, nombre, cuota, ultima, total, previas, primera }. primera = vencimiento de la cuota previas + 1.
  * Tarjeta:  { id, tipo, nombre, linea, cierre, dia, comprasAnotadas, recibos: [{ vence, monto|null, correoId? }], usada? }.
+ * Persona:  { id, tipo, nombre, monto, vence: AAAA-MM-DD o '', desde, comprasAnotadas }. Se devuelve en los pagos que sean; la fecha es opcional.
  * usada = { monto, fecha, vistos }: lo usado de la línea según la app del banco, y los pagos que ese monto ya descontaba. */
 
 /* ---- Funciones puras ---- */
@@ -61,6 +62,10 @@ function saldoTarjeta(d, r, tx) {
 
 /* Situación de una deuda en la fecha hoy. pend = lo que toca pagar ahora; saldo = todo lo que falta. */
 function estadoDeuda(d, tx, hoy) {
+  if (d.tipo === 'persona') {
+    const pagado = redondear(pagosDe(d, tx).reduce((a, t) => a + t.monto, 0)), saldo = Math.max(0, redondear(d.monto - pagado));
+    return { pagado, saldo, pend: saldo, vence: d.vence || null, dias: d.vence ? diasEntre(hoy, d.vence) : null, fin: !saldo };
+  }
   if (d.tipo === 'prestamo') {
     const cuotas = cuotasDe(d, tx), faltan = cuotas.filter(c => !c.pagada), sig = faltan[0];
     return { cuotas, sig, pagadas: d.total - faltan.length, saldo: redondear(faltan.reduce((a, c) => a + c.monto, 0)),
@@ -77,6 +82,7 @@ function pendienteEnMes(s, mes) {
   let total = 0;
   for (const d of s.deudas) {
     if (d.tipo === 'prestamo') total += cuotasDe(d, s.tx).filter(c => !c.pagada && c.vence.startsWith(mes)).reduce((a, c) => a + c.monto, 0);
+    else if (d.tipo === 'persona') { if (d.vence && d.vence.startsWith(mes) && !d.comprasAnotadas) total += estadoDeuda(d, s.tx, d.vence).saldo; }
     else if (!d.comprasAnotadas) { const r = recibosDe(d, s.tx).at(-1); if (r.vence.startsWith(mes)) total += r.falta || 0; }
   }
   return redondear(total);
@@ -105,6 +111,7 @@ function candidatos(d, tx, hoy) {
   const e = estadoDeuda(d, tx, hoy);
   if (e.fin) return [];
   const libre = tx.filter(t => t.tipo === 'gasto' && !t.deudaId);
+  if (d.tipo === 'persona') return libre.filter(t => t.fecha >= d.desde && !t.fijoId && (t.categoria === 'Deudas' || t.monto === e.pend || nombreCoincide(d, `${t.desc} ${t.comercio || ''}`))).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const enPlazo = d.tipo === 'prestamo'
     ? t => Math.abs(diasEntre(t.fecha, e.vence)) <= 25
     : t => t.fecha > e.recibo.cierra && t.fecha <= e.recibo.hasta;
@@ -115,6 +122,7 @@ function candidatos(d, tx, hoy) {
 function vincularPagos(s, hoy) {
   let n = 0;
   for (const d of s.deudas) {
+    if (d.tipo === 'persona') continue; // un nombre se repite: el pago lo elige el usuario
     for (const t of candidatos(d, s.tx, hoy)) {
       if (t.deudaNo || t.fijoId) continue;
       const conocido = t.comercio && (d.comercios || []).includes(t.comercio);
@@ -174,7 +182,8 @@ if (typeof module !== 'undefined') module.exports = { aplicarDeudas, creditosSin
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
-  let abierto = null; // { id, modo: 'pago' | 'recibo' }
+  let abierto = null; // { id, modo: 'pago' | 'recibo' | 'fecha' }
+  const ICONO_DEUDA = { prestamo: '🏦', tarjeta: '💳', persona: '🤝' };
   const fechaCorta = iso => new Date(iso + 'T12:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: iso.slice(0, 4) === todayISO().slice(0, 4) ? undefined : 'numeric' }).replace('.', '');
   const num = id => redondear(parseFloat($(id).value));
   const deuda = id => state.deudas.find(d => d.id === id);
@@ -191,6 +200,7 @@ if (typeof document !== 'undefined') {
     : [dias <= 5 ? 'ojo' : 'ok', `Vence ${corta ? '' : `el ${fechaCorta(vence)}, `}${dias === 1 ? 'mañana' : `en ${dias} días`}`];
   function etiqueta(e, corta) {
     if (e.fin) return '<span class="badge ok">✓ Terminada</span>';
+    if (e.dias === null && e.saldo && e.pagado !== undefined) return '<span class="badge">Sin fecha de pago</span>';
     if (e.dias === null) return `<span class="badge ok">✓ ${e.saldo ? 'Recibo pagado' : 'Al día'}</span>`;
     const [c, t] = plazo(e.dias, e.vence, corta); return `<span class="badge ${c}">${esc(t)}</span>`;
   }
@@ -202,6 +212,10 @@ if (typeof document !== 'undefined') {
       ${e.fin ? '' : `<p>Próximo pago: <b>${money(e.pend)}</b>, cuota ${e.sig.n} de ${d.total}</p>`}
       ${barra(e.pagadas / d.total * 100, '#16a34a')}
       <p class="muted">${e.pagadas} de ${d.total} cuotas pagadas. ${e.fin ? 'No debes nada más.' : `Terminas el ${fechaCorta(e.cuotas.at(-1).vence)}.`}</p>`;
+    if (d.tipo === 'persona') return `
+      <p class="deuda-monto">${money(e.saldo)} <small>debes en total</small></p>
+      ${e.pagado ? barra(e.pagado / d.monto * 100, '#16a34a') : ''}
+      <p class="muted">Te prestó ${money(d.monto)}${e.pagado ? `, llevas pagado ${money(e.pagado)}` : ''}.${e.fin ? ' No debes nada más.' : ''}${d.comprasAnotadas ? ' El pago no suma como gasto porque ya anotaste en qué usaste el dinero.' : ''}</p>`;
     const r = e.recibo;
     return `
       <p class="deuda-monto">${r.falta === null && !e.completo ? 'Falta el monto' : money(e.saldo)} <small>${r.falta === null && !e.completo ? 'ingresa lo que dice tu recibo' : 'debes en total'}</small></p>
@@ -224,6 +238,9 @@ if (typeof document !== 'undefined') {
         <label>Línea utilizada hoy (S/) <input type="number" id="deUsada" step="0.01" min="0" placeholder="Opcional"></label>
         <div class="form-actions"><button type="submit" class="primary">Guardar</button><button type="button" data-de="cerrar">Cancelar</button></div></form>`;
     }
+    if (abierto.modo === 'fecha') return `<form class="form-grid deuda-panel" data-form="fecha" data-id="${esc(d.id)}">
+        <label>Fecha de pago <input type="date" id="deFecha" required value="${esc(d.vence || '')}"></label>
+        <div class="form-actions"><button type="submit" class="primary">Guardar fecha</button>${d.vence ? `<button type="button" data-de="sinFecha" data-id="${esc(d.id)}">Quitar fecha</button>` : ''}<button type="button" data-de="cerrar">Cancelar</button></div></form>`;
     const cand = candidatos(d, state.tx, todayISO()).slice(0, 5);
     return `<div class="deuda-panel">
       ${cand.length ? `<p><b>¿Ya está en tus movimientos?</b> Elígelo para no contarlo dos veces:</p>
@@ -239,15 +256,16 @@ if (typeof document !== 'undefined') {
 
   function tarjetaDe(d, hoy) {
     const e = estadoDeuda(d, state.tx, hoy), pagos = pagosDe(d, state.tx).reverse(), id = `data-id="${esc(d.id)}"`;
-    const fijo = state.fijos.find(f => nombreCoincide(d, f.nombre) || palabras(f.nombre).join() === palabras(d.nombre).join());
-    const porPagar = !e.fin && e.dias !== null;
+    const fijo = d.tipo !== 'persona' && state.fijos.find(f => nombreCoincide(d, f.nombre) || palabras(f.nombre).join() === palabras(d.nombre).join());
+    const porPagar = !e.fin && (e.dias !== null || d.tipo === 'persona');
     return `<article class="card deuda${e.fin ? ' terminada' : ''}">
-      <div class="row-between"><h3>${d.tipo === 'prestamo' ? '🏦' : '💳'} ${esc(d.nombre)}</h3>${etiqueta(e)}</div>
+      <div class="row-between"><h3>${ICONO_DEUDA[d.tipo]} ${esc(d.nombre)}</h3>${etiqueta(e)}</div>
       ${detalle(d, e)}
       ${fijo ? `<p class="warn">"${esc(fijo.nombre)}" también está en Gastos fijos. <button type="button" data-de="quitarFijo" data-id="${esc(fijo.id)}">Quitarlo de ahí</button></p>` : ''}
       <div class="btn-row">
         ${porPagar ? `<button type="button" class="${e.nuevoCiclo || e.pend === null ? '' : 'primary'}" data-de="pago" ${id}>Registrar pago</button>` : ''}
         ${d.tipo === 'tarjeta' ? `<button type="button" class="${e.nuevoCiclo || e.pend === null ? 'primary' : ''}" data-de="recibo" ${id}>${e.nuevoCiclo ? 'Ingresar nuevo recibo' : e.pend === null ? 'Ingresar monto' : 'Actualizar montos'}</button>` : ''}
+        ${d.tipo === 'persona' && !e.fin ? `<button type="button" data-de="fecha" ${id}>${d.vence ? 'Cambiar fecha' : 'Poner fecha'}</button>` : ''}
         <button type="button" data-de="editar" ${id}>Editar</button><button type="button" data-de="borrar" ${id}>Eliminar</button>
       </div>
       ${panel(d, e)}
@@ -278,8 +296,8 @@ if (typeof document !== 'undefined') {
 
     $('deResumen').hidden = !vivas.length;
     $('deProximas').innerHTML = vivas.map(({ d, e }) => `<div class="top-item">
-      <span class="top-ico" style="background:#47556922">${d.tipo === 'prestamo' ? '🏦' : '💳'}</span>
-      <div class="top-main"><b>${esc(d.nombre)}</b>${etiqueta(e, true)}${e.pend ? `<small class="prox-pago">Próximo pago: ${money(e.pend)}</small>` : ''}</div>
+      <span class="top-ico" style="background:#47556922">${ICONO_DEUDA[d.tipo]}</span>
+      <div class="top-main"><b>${esc(d.nombre)}</b>${etiqueta(e, true)}${e.pend && d.tipo !== 'persona' ? `<small class="prox-pago">Próximo pago: ${money(e.pend)}</small>` : ''}</div>
       <span class="top-amt">${e.pend === null && !e.completo ? 'Falta el monto' : money(e.saldo)}</span></div>`).join('');
   };
 
@@ -296,7 +314,9 @@ if (typeof document !== 'undefined') {
       l.hidden = !ver; l.querySelectorAll('input').forEach(i => { i.disabled = !ver; });
     });
     $('deTipo').disabled = !!ed;
-    $('deNombre').placeholder = p ? 'Ej. Préstamo laptop' : 'Ej. Tarjeta del súper';
+    const persona = $('deTipo').value === 'persona';
+    $('deNombre').placeholder = persona ? 'Ej. Juan Pérez' : p ? 'Ej. Préstamo laptop' : 'Ej. Tarjeta del súper';
+    $('deNombreTexto').textContent = persona ? '¿Quién te prestó?' : 'Nombre';
     $('deTitulo').textContent = ed ? `Editar "${ed.nombre}"` : 'Agregar deuda';
     $('deGuardar').textContent = ed ? 'Guardar cambios' : 'Agregar';
     $('deCancelar').hidden = !ed;
@@ -307,6 +327,7 @@ if (typeof document !== 'undefined') {
     limpiar();
     $('deId').value = d.id; $('deTipo').value = d.tipo; $('deNombre').value = d.nombre;
     if (d.tipo === 'prestamo') { $('deCuota').value = d.cuota; $('deUltima').value = d.ultima || ''; $('deCuotas').value = d.total; $('dePrevias').value = d.previas; $('dePrimera').value = d.primera; }
+    else if (d.tipo === 'persona') { $('deDebo').value = d.monto; $('deHasta').value = d.vence || ''; $('deUsado').checked = !!d.comprasAnotadas; }
     else { $('deLinea').value = d.linea || ''; $('deCierre').value = d.cierre; $('deCompras').checked = !!d.comprasAnotadas; }
     campos(); $('deForm').scrollIntoView({ behavior: 'smooth' });
   }
@@ -323,6 +344,8 @@ if (typeof document !== 'undefined') {
       if (!$('dePrimera').disabled) Object.assign(n, { previas: parseInt($('dePrevias').value, 10) || 0, primera: $('dePrimera').value });
       const minimo = Math.max(n.previas ?? d.previas, ...pagosDe(d, state.tx).map(t => t.deudaCuota || 0));
       if (n.total < minimo || (!ed && n.total === minimo)) return toast('Las cuotas pagadas deben ser menos que el total');
+    } else if (d.tipo === 'persona') {
+      Object.assign(n, { monto: num('deDebo'), vence: $('deHasta').value, desde: d.desde || todayISO(), comprasAnotadas: $('deUsado').checked });
     } else {
       Object.assign(n, { linea: num('deLinea') || 0, cierre: parseInt($('deCierre').value, 10), comprasAnotadas: $('deCompras').checked });
       if (!ed) {
@@ -339,7 +362,9 @@ if (typeof document !== 'undefined') {
   /* ---- Acciones de cada deuda ---- */
   $('deLista').addEventListener('submit', ev => {
     ev.preventDefault();
-    const d = deuda(ev.target.dataset.id), monto = num('deMonto'), fecha = $('deFecha').value;
+    const d = deuda(ev.target.dataset.id), fecha = $('deFecha').value;
+    if (d && fecha && ev.target.dataset.form === 'fecha') { d.vence = fecha; return listo('Fecha guardada'); }
+    const monto = num('deMonto');
     if (!d || !fecha || !(monto >= 0)) return;
     const e = estadoDeuda(d, state.tx, todayISO());
     if (ev.target.dataset.form === 'recibo') {
@@ -353,9 +378,10 @@ if (typeof document !== 'undefined') {
       return listo('Montos guardados');
     }
     if (!monto) return;
+    if (d.tipo === 'persona' && monto > e.saldo) return toast(`Solo debes ${money(e.saldo)}`);
     if (d.tipo === 'tarjeta' && (fecha <= e.recibo.cierra || fecha > e.recibo.hasta)) return toast('Esa fecha no corresponde a este recibo');
     const t = { id: uid(), tipo: 'gasto', fecha, monto, categoria: state.cats.gasto.includes('Deudas') ? 'Deudas' : state.cats.gasto[0],
-      desc: d.tipo === 'prestamo' ? `${d.nombre}, cuota ${e.sig.n} de ${d.total}` : `Pago ${d.nombre}`, medio: $('deMedio').value, deudaCreada: true };
+      desc: d.tipo === 'prestamo' ? `${d.nombre}, cuota ${e.sig.n} de ${d.total}` : `Pago ${d.tipo === 'persona' ? 'a ' : ''}${d.nombre}`, medio: $('deMedio').value, deudaCreada: true };
     enlazar(d, t, e.sig?.n);
     if ($('deFin')?.checked) t.deudaFin = true;
     state.tx.push(t); listo('Pago registrado');
@@ -365,7 +391,8 @@ if (typeof document !== 'undefined') {
     const b = ev.target.closest('[data-de]'); if (!b) return;
     const { de, id } = b.dataset, d = deuda(id);
     if (de === 'cerrar') { abierto = null; renderDeudas(); }
-    else if (de === 'pago' || de === 'recibo') { abierto = { id, modo: de }; renderDeudas(); $('deMonto')?.focus(); }
+    else if (de === 'pago' || de === 'recibo' || de === 'fecha') { abierto = { id, modo: de }; renderDeudas(); ($('deMonto') || $('deFecha'))?.focus(); }
+    else if (de === 'sinFecha') { d.vence = ''; listo('Fecha quitada'); }
     else if (de === 'editar') editar(d);
     else if (de === 'borrar') {
       if (!confirm(`¿Eliminar "${d.nombre}"? Los pagos ya registrados siguen en tus movimientos.`)) return;
@@ -399,7 +426,7 @@ if (typeof document !== 'undefined') {
     const enDias = n => new Date(Date.parse(todayISO()) + n * 86400000).toISOString().slice(0, 10);
     const venceT = enDias(9);
     const t = { id: uid(), tipo: 'tarjeta', nombre: 'Tarjeta de ejemplo', linea: 2000, cierre: +enDias(-14).slice(8), dia: +venceT.slice(8), comprasAnotadas: false, recibos: [{ vence: venceT, monto: 420 }], usada: { monto: 515.5, fecha: todayISO(), vistos: [] } };
-    state.deudas.push(p, t);
+    state.deudas.push(p, t, { id: uid(), tipo: 'persona', nombre: 'Persona de ejemplo', monto: 150, vence: '', desde: mes, comprasAnotadas: false });
     cuotasDe(p, []).filter(c => c.vence < mes).forEach(c => state.tx.push({ id: uid(), tipo: 'gasto', fecha: c.vence, monto: 250, categoria: 'Deudas', desc: `Préstamo laptop, cuota ${c.n} de 12`, medio: 'Transferencia', deudaId: p.id, deudaCuota: c.n, deudaCreada: true }));
   }
   campos(); render();

@@ -124,3 +124,18 @@ test('con las compras ya anotadas el pago no suma como gasto, y separarlo lo rev
   D.desenlazar(t);
   assert.deepStrictEqual([t.tipo, t.deudaId, t.deudaNo], ['gasto', undefined, true]);
 });
+test('persona: sin fecha no vence, acepta pagos parciales y no se une sola', () => {
+  const d = { id: 'q', tipo: 'persona', nombre: 'Rosa Ejemplo', monto: 150, vence: '', desde: '2026-02-01', comprasAnotadas: false };
+  const e = D.estadoDeuda(d, [], '2026-02-10');
+  assert.deepStrictEqual([e.saldo, e.vence, e.dias, e.fin], [150, null, null, false]);
+  const s = { ...estado([d]), tx: [gasto({ monto: 50, fecha: '2026-02-05', desc: 'Rosa Ejemplo' }), gasto({ id: 'v', monto: 150, fecha: '2026-01-20', desc: 'Rosa' })] };
+  assert.strictEqual(D.vincularPagos(s, '2026-02-10'), 0);
+  assert.deepStrictEqual(D.candidatos(d, s.tx, '2026-02-10').map(t => t.id), ['g']); // lo anterior a la deuda no la paga
+  D.enlazar(d, s.tx[0]);
+  assert.strictEqual(D.estadoDeuda(d, s.tx, '2026-02-10').saldo, 100);
+  assert.strictEqual(D.pendienteEnMes(s, '2026-02'), 0);
+  d.vence = '2026-02-20';
+  assert.deepStrictEqual([D.pendienteEnMes(s, '2026-02'), D.pendienteEnMes(s, '2026-03'), D.estadoDeuda(d, s.tx, '2026-02-10').dias], [100, 0, 10]);
+  D.enlazar(d, s.tx[1]);
+  assert.deepStrictEqual([D.estadoDeuda(d, s.tx, '2026-02-10').saldo, D.estadoDeuda(d, s.tx, '2026-02-10').fin], [0, true]);
+});

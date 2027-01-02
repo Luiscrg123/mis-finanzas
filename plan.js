@@ -24,21 +24,22 @@
 
   /* Todo lo que vence hasta fin. minimo: lo menos que acepta una tarjeta, null si no se sabe. faltan: recibos sin monto. */
   function porPagar(s, hoy, fin, subs) {
-    const out = [], faltan = [], poner = x => { if (x.monto > 0 && x.vence <= fin) out.push({ ...x, fecha: x.vence < hoy ? hoy : x.vence }); };
+    const out = [], faltan = [], sinFecha = [], poner = x => { if (x.monto > 0 && x.vence <= fin) out.push({ ...x, fecha: x.vence < hoy ? hoy : x.vence }); };
     for (const d of s.deudas) {
       const e = otros.estadoDeuda(d, s.tx, hoy);
       if (d.tipo === 'prestamo') { otros.cuotasDe(d, s.tx).filter(c => !c.pagada).forEach(c => poner({ tipo: 'prestamo', nombre: d.nombre, monto: c.monto, vence: c.vence })); continue; }
+      if (d.tipo === 'persona') { if (d.vence) poner({ tipo: 'persona', nombre: d.nombre, monto: e.saldo, vence: d.vence }); else if (e.saldo) sinFecha.push({ nombre: d.nombre, monto: e.saldo }); continue; }
       const r = e.recibo;
       if (r.monto === null || e.nuevoCiclo) faltan.push(d.nombre);
       poner({ tipo: 'tarjeta', nombre: d.nombre, monto: r.falta || 0, vence: r.vence, minimo: r.minimo === undefined ? null : Math.min(r.falta || 0, Math.max(0, r2(r.minimo - r.pagado))) });
       if (e.completo) poner({ tipo: 'estimado', nombre: d.nombre, monto: r2(e.saldo - (r.falta || 0)), vence: e.proximo }); // comprado después del cierre
     }
-    const fijos = s.fijos.filter(f => !s.deudas.some(d => otros.nombreCoincide(d, f.nombre)));
+    const fijos = s.fijos.filter(f => !s.deudas.some(d => d.tipo !== 'persona' && otros.nombreCoincide(d, f.nombre)));
     for (const f of fijos) for (const m of mesesEntre(hoy, fin)) {
       if (!s.tx.some(t => t.fijoId === f.id && t.fecha.startsWith(m))) poner({ tipo: 'fijo', nombre: f.nombre, monto: f.monto, vence: `${m}-${String(Math.min(f.dia, +finDeMes(m + '-01').slice(8))).padStart(2, '0')}` });
     }
     for (const x of subs) if (x.vence >= hoy && !fijos.some(f => parecidos(f.nombre, x.nombre))) poner({ tipo: 'suscripcion', ...x });
-    return { lista: out.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.vence.localeCompare(b.vence)), faltan };
+    return { lista: out.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.vence.localeCompare(b.vence)), faltan, sinFecha };
   }
 
   /* Ingresos fijos que aún no llegan y los anotados para el plan. Lo que tocaba antes de hoy no se da por seguro. */
@@ -57,9 +58,9 @@
 
   /* estado: 'sinSaldo', 'libre' (no vence nada), 'alcanza', 'tarde' (el dinero llega después de un vencimiento) o 'falta'. */
   function planDeudas(s, hoy, subs = []) {
-    const fin = limitePlan(hoy), { lista: pagos, faltan } = porPagar(s, hoy, fin, subs), ingresos = porRecibir(s, hoy, fin);
+    const fin = limitePlan(hoy), { lista: pagos, faltan, sinFecha } = porPagar(s, hoy, fin, subs), ingresos = porRecibir(s, hoy, fin);
     const saldo = r2(s.cuentas.reduce((a, c) => a + otros.estadoCuenta(s, c, hoy).saldo, 0)), diario = s.plan?.diario || 0;
-    const base = { hoy, fin, saldo, diario, pagos, ingresos, faltan, totalPagos: total(pagos), totalIngresos: total(ingresos), habitual: gastoDiario(s, hoy), teDeben: r2(s.cobrar.reduce((a, c) => a + otros.saldoDe(c, s.tx), 0)) };
+    const base = { hoy, fin, saldo, diario, pagos, ingresos, faltan, sinFecha, totalPagos: total(pagos), totalIngresos: total(ingresos), habitual: gastoDiario(s, hoy), teDeben: r2(s.cobrar.reduce((a, c) => a + otros.saldoDe(c, s.tx), 0)) };
     if (!s.cuentas.length) return { ...base, estado: 'sinSaldo' };
     const entra = f => total(ingresos.filter(x => x.fecha <= f)), vence = f => total(pagos.filter(x => x.fecha <= f));
     const fechas = [...new Set(pagos.map(p => p.fecha))], libre = f => saldo + entra(f) - vence(f);
@@ -86,7 +87,7 @@
 
   /* ---- Conexión con app.js ---- */
   const corta = iso => new Date(iso + 'T12:00').toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').replace(',', '');
-  const ICONO = { prestamo: '🏦', tarjeta: '💳', estimado: '💳', fijo: '📌', suscripcion: '📺' };
+  const ICONO = { persona: '🤝', prestamo: '🏦', tarjeta: '💳', estimado: '💳', fijo: '📌', suscripcion: '📺' };
   /* Suscripciones que se cobran de una cuenta. Las de la tarjeta de crédito ya llegan en su recibo. */
   const suscripciones = hoy => (window.suscripcionesVivas?.(hoy) || []).filter(f => state.tx.find(t => t.id === f.id)?.medio !== 'Crédito')
     .map(f => ({ nombre: f.nombre, vence: f.proximo, monto: f.moneda === 'PEN' ? f.monto : f.moneda === 'USD' && state.correo.tc > 0 ? r2(f.monto * state.correo.tc) : 0 }));
@@ -106,6 +107,7 @@
     if (p.estado === 'alcanza') pon(`Gasta como máximo <b>${money(p.porDia.monto)} por día</b> hasta el ${corta(p.porDia.hasta)}${p.habitual > p.porDia.monto ? `. Vienes gastando ${money(p.habitual)}, así que tendrías que bajar` : p.habitual ? `. Vienes gastando ${money(p.habitual)}, vas bien` : ''}.`);
     else if (p.falta > 0 && p.habitual) pon(`Vienes gastando unos ${money(p.habitual)} por día. Cada sol que no gastes antes de la fecha de pago reduce lo que falta.`);
     if (!p.ingresos.length && p.estado !== 'libre') pon('No hay ingresos previstos en este plan. Si esperas uno, agrégalo abajo y se recalcula.');
+    for (const x of p.sinFecha) pon(`A <b>${esc(x.nombre)}</b> le debes ${money(x.monto)} sin fecha de pago, así que no entra en este cálculo. ${p.estado === 'falta' || p.estado === 'tarde' ? 'Paga primero lo que vence' : 'Cuando acuerden un día, ponlo abajo en Poner fecha'}.`);
     if (p.faltan.length) pon(`Falta el recibo actual de ${p.faltan.map(esc).join(' y ')}: ponlo en su tarjeta, más abajo.`);
     return out;
   }
@@ -117,7 +119,7 @@
   })[p.estado];
 
   window.renderPlan = () => {
-    const hoy = todayISO(), hay = state.deudas.some(d => { const e = otros.estadoDeuda(d, state.tx, hoy); return !e.fin && (d.tipo === 'prestamo' || e.saldo > 0 || e.recibo.monto === null); });
+    const hoy = todayISO(), hay = state.deudas.some(d => { const e = otros.estadoDeuda(d, state.tx, hoy); return !e.fin && (d.tipo !== 'tarjeta' || e.saldo > 0 || e.recibo.monto === null); });
     $('plCard').hidden = !hay; $('plResumen').hidden = true;
     if (!hay) return;
     const p = planDeudas(state, hoy, suscripciones(hoy)), sin = p.estado === 'sinSaldo';

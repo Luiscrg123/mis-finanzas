@@ -4,11 +4,11 @@
 
 const CORREO_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 const DIA = 86400000;
-const SCRIPT_ACTUAL = 7; // igual a VERSION en correo/Codigo.gs
+const SCRIPT_ACTUAL = 8; // igual a VERSION en correo/Codigo.gs
 
 const REGLAS = [
   [/FACEB(OO)?K|GOOGLE ?\*? ?ADS|TIKTOK ADS/, 'Publicidad'],
-  [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT|CLAUDE|CHATGPT|CAPCUT|GOOGLE ONE|CANVA|ADOBE|DUALHOOK|HBO|CRUNCHYROLL/, 'Suscripciones'],
+  [/SPOTIFY|NETFLIX|ANTHROPIC|OPENAI|YOUTUBE|DISNEY|ICLOUD|MICROSOFT|CLAUDE|CHATGPT|CAPCUT|GOOGLE ONE|CANVA|ADOBE|DUALHOOK|HBO|CRUNCHYROLL|UPWORK/, 'Suscripciones'],
   [/BOTICA|FARMA|CLINICA|HOSPITAL/, 'Salud'],
   [/^E ?S |GRIFO|ESTACION|APPARKA|UBER|CABIFY|INDRIVE|PRIMAX|REPSOL|PETROPERU/, 'Transporte'],
   [/CINE|STEAM|PLAYSTATION/, 'Entretenimiento'],
@@ -77,7 +77,36 @@ function categoriaDe(comercio, reglas, cats) {
 
 const itemValido = x => x && /^[\w-]{1,64}$/.test(x.id) && /^\d{4}-\d{2}-\d{2}$/.test(x.fecha) && x.monto > 0 && Number.isFinite(x.monto)
   && typeof x.comercio === 'string' && ['gasto', 'devolucion', 'ingreso'].includes(x.tipo) && ['PEN', 'USD'].includes(x.moneda)
-  && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && /^(BCP|BBVA)( \d{4})?$/.test(x.cuenta);
+  && ['Débito', 'Crédito', 'Yape/Plin'].includes(x.medio) && (/^(BCP|BBVA)( \d{4})?$/.test(x.cuenta) || (x.servicio === true && x.cuenta === ''));
+
+/* Recibos y renovaciones que manda el propio servicio. Devuelve { items, avisos }. Para sumar un servicio basta agregar aquí su formato.
+ * El recibo no dice de qué banco salió el pago: entra sin cuenta (servicio: true) y se elige en Cuentas. */
+function leerServicios(lista) {
+  const items = [], avisos = [], num = s => Number(s.replace(/,/g, ''));
+  for (const c of lista) {
+    if (!c || typeof c.texto !== 'string' || !/@(?:[\w-]+\.)*upwork\.com$/.test(c.de)) continue;
+    const t = c.texto.replace(/\s+/g, ' ');
+    let m = /A payment of \$(\d[\d,]*(?:\.\d{1,2})?) was applied to .{1,120}? financial account/i.exec(t);
+    /* Lo pagado con saldo de Upwork no sale de una tarjeta. */
+    if (m && /Payment method: ?(?:\w+ )?(?:card|paypal|visa|mastercard)/i.test(t)) items.push({ id: c.id, tipo: 'gasto', medio: 'Débito', cuenta: '', servicio: true, moneda: 'USD', monto: num(m[1]), fecha: c.fecha, comercio: 'Upwork' });
+    m = /ends on (\d{2})\/(\d{2})\/(\d{4}), your membership will auto-renew for \$(\d[\d,]*(?:\.\d{1,2})?).{0,20}? each (month|year)/i.exec(t);
+    if (m) avisos.push({ id: c.id, tipo: 'renueva', servicio: /(Freelancer Plus|Business Plus)/i.test(t) ? 'Upwork ' + RegExp.$1 : 'Upwork', fecha: `${m[3]}-${m[1]}-${m[2]}`, monto: num(m[4]), moneda: 'USD', cada: m[5] === 'year' ? 'anio' : 'mes', recibido: c.recibido });
+  }
+  return { items, avisos };
+}
+/* El mismo pago visto por el recibo del servicio y por el banco: mismo nombre, pocos días y casi el mismo monto en soles. */
+const claveServicio = c => /UPWORK/.exec(sinTildes(c))?.[0];
+function pagoDeServicio(s, { comercio, fecha, monto, usd }, delRecibo) {
+  const k = claveServicio(comercio);
+  return k && s.tx.find(t => t.tipo === 'gasto' && !!t.servicio === !delRecibo && claveServicio(t.comercio || t.desc) === k && Math.abs(Date.parse(t.fecha) - Date.parse(fecha)) <= 5 * DIA
+    && (usd ? t.desc.includes(`(US$ ${usd.toFixed(2)})`) : Math.abs(t.monto / monto - 1) <= 0.15));
+}
+/* Manda lo que dice el banco: monto cobrado y cuenta. El recibo queda visto para que no vuelva. */
+function confirmarServicio(s, t, { id, cuenta, medio, monto }) {
+  s.correo.ignorados.push(t.correoId);
+  Object.assign(t, { correoId: id, cuenta, medio, ...(monto > 0 && { monto }) });
+  delete t.servicio; delete t.cuentaId;
+}
 
 /* Notificaciones que reenvía el atajo del iPhone. Para sumar un banco basta agregar aquí su formato y subir LECTOR. */
 const LECTOR = 5;
@@ -87,6 +116,8 @@ function ultimaParaLector(c, tx) {
   const completa = c.ultima || (c.lector === 3 && tx.some(t => t.correoId && !/^(yape|sip)-/.test(t.correoId)));
   return completa ? Math.min(c.ultima || Infinity, Date.parse(LECTOR_DESDE)) : 0;
 }
+/* La versión 8 del script solo agrega recibos de servicios: viniendo de la 7 basta releer desde unos días antes, no todo. */
+const ultimaParaScript = (antes, ultima) => antes === 7 ? Math.min(ultima, Date.parse('2026-12-31')) : 0;
 function interpretarNotificacion(n) {
   const num = s => Number(s.replace(/,/g, '')), base = { id: n.id, fecha: n.fecha };
   let m = /(?:^|Plin\s*!?[^\p{L}\d]*)(\p{L}[\p{L} .'’-]*?) te plineó (S\/|US\$|\$) ?(\d[\d,]*(?:\.\d{1,2})?)/iu.exec(n.texto);
@@ -231,7 +262,7 @@ function mismoBanco(s, t, cuenta) {
 }
 
 /* Agrega los avisos a s sin duplicar. Devuelve un resumen. */
-function aplicarAvisos(s, items, nuevoId) {
+function aplicarAvisos(s, items, nuevoId, cambioDia = 0) {
   const c = s.correo;
   const r = { nuevos: 0, enlazados: 0, propios: 0, otros: 0, anulados: 0, enDolares: 0, cobrados: 0 };
   const vistos = new Set([...c.ignorados, ...s.tx.flatMap(t => [t.correoId, t.yapeId]).filter(Boolean)]);
@@ -240,7 +271,12 @@ function aplicarAvisos(s, items, nuevoId) {
   for (const x of items.filter(itemValido).sort((a, b) => orden(a).localeCompare(orden(b)))) {
     if (vistos.has(x.id)) continue;
     if (x.propio || (x.tipo === 'ingreso' ? envioPropio(x.comercio, c.nombre) : esPropio(x.comercio, c.nombre))) { r.propios++; continue; }
-    const monto = Math.round(x.monto * (x.moneda === 'USD' ? c.tc : 1) * 100) / 100;
+    const tc = c.tc > 0 ? c.tc : x.servicio ? cambioDia : 0; // el banco cobra con su propio cambio: sin el anotado, solo un recibo usa el del día
+    const monto = Math.round(x.monto * (x.moneda === 'USD' ? tc : 1) * 100) / 100;
+    if (x.tipo === 'gasto' && claveServicio(x.comercio)) {
+      const mismo = pagoDeServicio(s, { ...x, monto, usd: x.moneda === 'USD' && x.monto }, x.servicio) || (monto > 0 && pagoDeServicio(s, { ...x, monto }, x.servicio));
+      if (mismo) { if (x.servicio) c.ignorados.push(x.id); else confirmarServicio(s, mismo, { ...x, monto }); vistos.add(x.id); r.enlazados++; continue; }
+    }
     const par = x.tipo !== 'devolucion' && parejaYape(s.tx.filter(t => t.monto === monto && (t.tipo === 'ingreso') === (x.tipo === 'ingreso')), x);
     if (par) { unirYape(par, x); vistos.add(x.id); r.enlazados++; continue; }
     const cobro = x.tipo === 'ingreso' ? quienPaga(s, x.comercio, x.fecha, monto, (n, de) => seReconoce(n) && esPagador(n, de)) : undefined;
@@ -248,7 +284,7 @@ function aplicarAvisos(s, items, nuevoId) {
     const suelto = x.tipo === 'ingreso' && !cobro && s.tx.find(t => t.suelto && !t.correoId && t.monto === monto && Math.abs(dias(t.fecha, x.fecha)) <= 1 && mismoBanco(s, t, x.cuenta));
     if (suelto) { suelto.correoId = x.id; suelto.cuenta = x.cuenta; vistos.add(x.id); r.enlazados++; continue; }
     if (x.tipo === 'ingreso' && !cobro && (x.fecha < (c.ingresosDesde || '') || !pagadoresDe(s).some(p => esPagador(p, x.comercio)))) { r.otros++; continue; }
-    if (x.moneda === 'USD' && !(c.tc > 0)) { r.enDolares++; continue; }
+    if (x.moneda === 'USD' && !(tc > 0)) { r.enDolares++; continue; }
     vistos.add(x.id);
     const nombre = nombreComercio(x.comercio);
     if (x.tipo === 'ingreso') {
@@ -286,14 +322,14 @@ function aplicarAvisos(s, items, nuevoId) {
     if (previo) { previo.correoId = x.id; previo.cuenta = x.cuenta; r.enlazados++; continue; }
     s.tx.push({
       id: nuevoId(), tipo: 'gasto', fecha: x.fecha, monto, categoria,
-      desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: nombre, auto: true, ...(x.persona && { persona: true }),
+      desc: nombre + (x.moneda === 'USD' ? ` (US$ ${x.monto.toFixed(2)})` : ''), medio: x.medio, cuenta: x.cuenta, correoId: x.id, comercio: nombre, auto: true, ...(x.persona && { persona: true }), ...(x.servicio && { servicio: true }),
     });
     r.nuevos++;
   }
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, mismoBanco, esYape, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, leerServicios, pagoDeServicio, confirmarServicio, ultimaParaScript, mismoBanco, esYape, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -378,12 +414,15 @@ if (typeof document !== 'undefined') {
         /* Un script recién actualizado lee avisos que el anterior omitía: se vuelve a leer desde el inicio, sin duplicar. */
         const version = r.version || 1;
         if (version > state.correo.script) {
+          const antes = state.correo.script;
           state.correo.script = version;
-          if (ultima) { state.correo.ultima = 0; avance = null; save(); releer = true; return; }
+          if (ultima) { state.correo.ultima = ultimaParaScript(antes, ultima); avance = null; save(); releer = true; return; }
         }
         const deudas = Array.isArray(r.deudas) ? r.deudas : [];
         const notis = leerNotificaciones(Array.isArray(r.notis) ? r.notis : []);
-        r.items = [...r.items, ...notis.items]; r.sinLeer = (r.sinLeer || 0) + notis.sinLeer; av.sinMonto.push(...notis.sinMonto);
+        const servicios = leerServicios(Array.isArray(r.servicios) ? r.servicios : []);
+        av.avisos.push(...servicios.avisos);
+        r.items = [...r.items, ...notis.items, ...servicios.items]; r.sinLeer = (r.sinLeer || 0) + notis.sinLeer; av.sinMonto.push(...notis.sinMonto);
         av.items.push(...r.items); av.deudas.push(...deudas); av.avisos.push(...(r.avisos || [])); av.sinLeer += r.sinLeer || 0; av.leidos += r.items.length + deudas.length + (r.sinLeer || 0); av.pagina = r.siguiente;
         renderCorreo();
       } while (av.pagina);
@@ -410,7 +449,7 @@ if (typeof document !== 'undefined') {
   function agregar(items) {
     const c = state.correo;
     const todos = sinEcoYape(state, [...new Map([...c.pendientes, ...items].filter(itemValido).map(x => [x.id, x])).values()]);
-    const r = aplicarAvisos(state, todos, uid);
+    const r = aplicarAvisos(state, todos, uid, window.enSoles?.(10000, 'USD') / 10000 || 0);
     const antes = recibidos().length;
     window.cuentasAnotar?.(todos);
     r.recibidos = Math.max(0, recibidos().length - antes);

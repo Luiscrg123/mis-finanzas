@@ -65,6 +65,8 @@ function aplicarSip(s, e, nuevoId) {
     }
     const previo = s.tx.find(t => !t.correoId && !t.deudaId && !t.fijoId && t.tipo === 'gasto' && t.medio === 'Crédito' && t.monto === m.monto && cerca(t.fecha, m.fecha));
     if (previo) { Object.assign(previo, { correoId: id, cuenta: e.cuenta }); r.enlazados++; continue; }
+    const recibo = pagoDeServicio(s, { comercio: m.texto, fecha: m.fecha, monto: m.monto });
+    if (recibo) { confirmarServicio(s, recibo, { id, cuenta: e.cuenta, medio: 'Crédito', monto: m.monto }); r.enlazados++; continue; }
     s.tx.push({ ...comun, tipo: 'gasto', desc: nombre, comercio: nombre, auto: true,
       categoria: banco && s.cats.gasto.includes('Otros') ? 'Otros' : categoriaDe(m.texto, s.correo.reglas, s.cats.gasto) });
     r.nuevos++;

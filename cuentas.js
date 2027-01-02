@@ -150,7 +150,7 @@ if (typeof document !== 'undefined') {
     $('cuSueltos').hidden = !sueltos.length && !traslados.length;
     $('cuSueltosLista').innerHTML = [
       ...traslados.map(m => `<li><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cutraslado="${esc(m.id)}" aria-label="Otra cuenta">${opciones(m.monto < 0 ? '¿A cuál llegó?' : '¿De cuál salió?', '', cuentaDeMov(state, m)?.id)}</select></li>`),
-      ...sueltos.map(m => `<li><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cumov="${esc(m.id)}" aria-label="Cuenta">${opciones('¿Qué cuenta?')}</select></li>`)].join('');
+      ...sueltos.map(m => `<li><span>${dia(m.fecha)}${horaCorta(m.t) && ', ' + horaCorta(m.t)} · ${esc(m.desc)}</span>${signo(m.monto)}<select data-cumov="${esc(m.id)}" aria-label="Cuenta">${opciones(m.t.servicio ? '¿Con qué pagaste?' : '¿Qué cuenta?')}${m.t.servicio ? '<option value="credito">Tarjeta de crédito</option>' : ''}</select></li>`)].join('');
     const faltan = BANCOS.filter(b => !state.cuentas.some(c => c.nombre.toLowerCase().startsWith(b.toLowerCase())));
     $('cuSugeridas').innerHTML = faltan.map(b => `<button type="button" data-cu="nueva" data-nombre="${b}">+ ${b}</button>`).join('');
     for (const id of ['cuDe', 'cuA']) { const v = $(id).value; $(id).innerHTML = opciones('Elige', v); }
@@ -192,7 +192,10 @@ if (typeof document !== 'undefined') {
   $('cuLista').addEventListener('toggle', e => { const id = e.target.dataset?.cuenta; if (id) abiertas[e.target.open ? 'add' : 'delete'](id); }, true);
 
   document.addEventListener('change', e => {
-    const { cumov, cutraslado } = e.target.dataset || {}, c = cuenta(e.target.value); if (!c || !(cumov || cutraslado)) return;
+    const { cumov, cutraslado } = e.target.dataset || {}, c = cuenta(e.target.value);
+    const conCredito = cumov && e.target.value === 'credito' && state.tx.find(t => t.id === cumov);
+    if (conCredito) { conCredito.medio = 'Crédito'; save(); render(); return; } // sale de la cuenta al pagar el recibo de la tarjeta
+    if (!c || !(cumov || cutraslado)) return;
     if (cumov) { const m = state.tx.find(t => t.id === cumov) || state.ajenos.find(a => a.id === cumov); if (m) m.cuentaId = c.id; }
     else {
       const m = state.ajenos.find(a => a.id === cutraslado); if (!m) return;

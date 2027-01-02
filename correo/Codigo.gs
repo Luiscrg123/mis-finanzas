@@ -3,9 +3,10 @@
  * y de tus deudas, el monto y las fechas del recibo de Sip y la fecha del aviso de crédito del BCP. Entrega el PDF del estado de cuenta de Sip tal como llegó, sin abrirlo: sigue protegido con tu clave.
  * También lee los avisos del BBVA que tu iPhone te reenvía a ti mismo con los asuntos de DEL_IPHONE, y devuelve su texto.
  * De los correos de suscripciones de FUENTES devuelve servicio, fecha y monto.
+ * De los recibos y renovaciones de SERVICIOS devuelve el asunto y el inicio del texto.
  * No publiques este código con la clave puesta. */
 const CLAVE = '__CLAVE__';
-const VERSION = 7; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
+const VERSION = 8; // súbelo cuando el script lea avisos nuevos: la app pide actualizarlo y vuelve a leer desde el inicio
 const POR_PAGINA = 50;
 const REMITENTES = ['notificaciones@notificacionesbcp.com.pe', 'procesos@bbva.com.pe'];
 const DE_SIP = 'no-reply@servicioalcliente.sip.pe';
@@ -16,9 +17,16 @@ const CONSULTA = '((from:notificaciones@notificacionesbcp.com.pe subject:(consum
   '(from:procesos@bbva.com.pe subject:(plin OR "pago a comercios" OR consumo OR compra)) OR ' +
   '(from:' + DE_SIP + ' subject:"estado de cuenta") OR (from:' + DE_CREDITO_BCP + ' subject:credito) OR ' +
   '(from:stripe.com subject:trial) OR (from:godaddy.com subject:pedido) OR (from:capcut.com subject:"will expire") OR ' +
+  '(from:(upwork.com OR spotify.com OR netflix.com OR openai.com OR anthropic.com OR adobe.com OR canva.com OR hostinger.com OR paypal.com) ' +
+  'subject:(payment OR receipt OR invoice OR subscription OR membership OR renewal OR upgrading OR pago OR recibo OR factura OR suscripción)) OR ' +
   '(in:sent from:me subject:("plin recibido" OR "compra bbva" OR "aviso bbva" OR "aviso yape" OR "aviso interbank" OR "aviso sip")))';
 /* Correos que avisan un cobro o un vencimiento de suscripción. */
 const FUENTES = /@(?:[\w-]+\.)*(?:stripe|godaddy|capcut)\.com$/;
+/* Servicios que mandan recibo. La app interpreta el texto, así un formato nuevo no obliga a volver a pegar este script.
+ * El asunto se revisa aquí también: un correo para cambiar una contraseña nunca sale de Gmail. */
+const SERVICIOS = /@(?:[\w-]+\.)*(?:upwork|spotify|netflix|openai|anthropic|adobe|canva|hostinger|paypal)\.com$/;
+const ASUNTO_COBRO = /payment|receipt|invoice|subscription|membership|renewal|upgrading|pago|recibo|factura|suscripci[oó]n/i;
+const ASUNTO_PRIVADO = /password|contrase|c[oó]digo|code|verif|sign.?in|log.?in|inicio de sesi/i;
 
 function doGet() { return ContentService.createTextOutput('Mis Finanzas: conector activo.'); }
 
@@ -40,7 +48,7 @@ function leer(p) {
   const opciones = { q: CONSULTA + ' after:' + desde, maxResults: POR_PAGINA };
   if (p.pagina) opciones.pageToken = String(p.pagina);
   const lista = Gmail.Users.Messages.list('me', opciones);
-  const items = [], deudas = [], avisos = [], notis = [];
+  const items = [], deudas = [], avisos = [], notis = [], servicios = [];
   let sinLeer = 0;
   (lista.messages || []).forEach(function (m) {
     const msg = Gmail.Users.Messages.get('me', m.id, { format: 'full' });
@@ -59,6 +67,13 @@ function leer(p) {
       interpretarSuscripcion(aTexto(cuerpo(msg.payload)), Number(msg.internalDate)).forEach(function (a, i) { a.id = m.id + '-' + i; avisos.push(a); });
       return;
     }
+    if (SERVICIOS.test(de)) {
+      const asunto = (cab.subject || '').trim();
+      if (!ASUNTO_COBRO.test(asunto) || ASUNTO_PRIVADO.test(asunto)) return;
+      const texto = aTexto(cuerpo(msg.payload)).replace(/[\u00ad\u034f\u200c-\u200f\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1500);
+      servicios.push({ id: m.id, de: de, asunto: asunto.slice(0, 150), texto: texto, fecha: fechaDe('', Number(msg.internalDate)), recibido: Number(msg.internalDate) });
+      return;
+    }
     if (de === DE_SIP || de === DE_CREDITO_BCP) {
       const deuda = interpretarDeuda(aTexto(cuerpo(msg.payload)), de, Number(msg.internalDate));
       if (deuda) { deuda.id = m.id; deudas.push(deuda); } else sinLeer++;
@@ -68,7 +83,7 @@ function leer(p) {
     const op = interpretar(aTexto(cuerpo(msg.payload)), Number(msg.internalDate));
     if (op) { op.id = m.id; items.push(op); } else sinLeer++;
   });
-  return { ok: true, version: VERSION, items: items, deudas: deudas, avisos: avisos, notis: notis, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
+  return { ok: true, version: VERSION, items: items, deudas: deudas, avisos: avisos, notis: notis, servicios: servicios, sinLeer: sinLeer, siguiente: lista.nextPageToken || null };
 }
 
 /* Solo entrega el PDF de un correo de Sip; con cualquier otro correo responde que no hay. */

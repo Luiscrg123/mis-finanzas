@@ -23,7 +23,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Por cobrar: quién te debe y cuánto, con pagos parciales. No cuenta como ingreso hasta que te pagan.
 - Cuentas: pones el saldo de cada una, tus movimientos lo suben o lo bajan y ves el total. Lo pagado con tarjeta de crédito no baja el saldo hasta que pagas el recibo.
 - En qué gasto: gastos hormiga, snacks, salidas a comer, entretenimiento y lo que gastas en tu pareja, con los lugares donde más se repite.
-- Deudas: préstamos en cuotas y tarjetas de crédito, con lo que falta pagar y cuándo vence.
+- Deudas: préstamos en cuotas, tarjetas de crédito y lo que te prestó una persona, con lo que falta pagar y cuándo vence.
 - Suscripciones: próximos cobros, pruebas por terminar y aviso si una cancelada vuelve a cobrar.
 - Exportar a CSV (abre en Excel) y respaldo cifrado para pasar datos entre equipos.
 
@@ -61,6 +61,7 @@ Pruebas: `node --test tests/*.test.js`
 
 - **Préstamo en cuotas:** cuota, número de cuotas, cuántas van pagadas y próximo vencimiento.
 - **Tarjeta de crédito:** línea, día de cierre, último día de pago y monto del recibo. Al cerrar un ciclo, la app pide el recibo nuevo.
+- **Préstamo de una persona:** quién, cuánto y, si la hay, la fecha de pago, que se puede poner, cambiar o quitar después. Acepta pagos parciales. Sin fecha suma al total, pero el plan no le reserva dinero. Los pagos no se unen solos, porque los nombres se repiten.
 - **Desde el correo:** el recibo mensual de Sip crea la tarjeta o actualiza su monto y fecha. El aviso de crédito del BCP no trae montos, así que la app solo pide completar los datos. Lo demás se registra a mano.
 - **Total:** suma todas las cuotas pendientes y, en las tarjetas, el recibo. Con la línea utilizada incluye también lo comprado después del cierre.
 - Cada pago es un solo movimiento. Si llega un aviso del correo que coincide, se une a la deuda en vez de duplicarse.

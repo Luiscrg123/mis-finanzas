@@ -91,6 +91,7 @@ Pruebas: `node --test tests/*.test.js`
 - Une los cobros del mismo servicio con un mes o un año de diferencia y casi el mismo monto. Con un solo cobro queda "Por confirmar".
 - El script también lee tres tipos de correo: prueba por terminar (Stripe), renovación automática (GoDaddy) y vencimiento (CapCut). Otro formato se agrega en `interpretarSuscripcion()`.
 - No crea movimientos: solo avisa. Marcar una como cancelada no la cancela en el servicio.
+- El total va en soles. Lo que se cobra en otra moneda se convierte con el tipo de cambio del día de [currency-api](https://github.com/fawazahmed0/exchange-api), que se consulta una vez al día sin enviar datos. Si no responde, se usa el último conocido.
 
 ## Estado de cuenta del BCP
 

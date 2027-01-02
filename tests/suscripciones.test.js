@@ -64,3 +64,11 @@ test('la anotada a mano avanza sola y se reemplaza por sus cobros', () => {
   s.tx.push(cobro('2026-01-31', 20, 'Spotify'));
   assert.deepStrictEqual(ver(s, '2026-02-10'), [['Spotify', 'confirmar', '2026-02-28']]);
 });
+test('el total mensual va en soles y rechaza un tipo de cambio imposible', () => {
+  const { leerCambio, sumaSoles, CAMBIO } = require('../suscripciones.js');
+  const c = leerCambio({ date: '2026-03-01', pen: { usd: 0.25, eur: 0.2, gbp: 0.2 } });
+  assert.deepStrictEqual(c, { fecha: '2026-03-01', USD: 4, EUR: 5, GBP: 5 });
+  assert.strictEqual(sumaSoles({ PEN: 20.5, EUR: 9, USD: 1.1 }, c), 69.9);
+  for (const malo of [null, {}, { date: '2026-03-01', pen: { usd: 0.25 } }, { date: '2026-03-01', pen: { usd: 25, eur: 0.2, gbp: 0.2 } }]) assert.strictEqual(leerCambio(malo), null);
+  assert.ok(CAMBIO.EUR > 0);
+});

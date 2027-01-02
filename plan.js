@@ -90,7 +90,7 @@
   const ICONO = { persona: '🤝', prestamo: '🏦', tarjeta: '💳', estimado: '💳', fijo: '📌', suscripcion: '📺' };
   /* Suscripciones que se cobran de una cuenta. Las de la tarjeta de crédito ya llegan en su recibo. */
   const suscripciones = hoy => (window.suscripcionesVivas?.(hoy) || []).filter(f => state.tx.find(t => t.id === f.id)?.medio !== 'Crédito')
-    .map(f => ({ nombre: f.nombre, vence: f.proximo, monto: f.moneda === 'PEN' ? f.monto : f.moneda === 'USD' && state.correo.tc > 0 ? r2(f.monto * state.correo.tc) : 0 }));
+    .map(f => ({ nombre: f.nombre, vence: f.proximo, monto: enSoles(f.monto, f.moneda) }));
 
   function consejos(p) {
     const out = [], pon = t => out.push(t), tarjetas = p.pagos.filter(x => x.tipo === 'tarjeta' && x.pagar < x.monto), vencidas = p.pagos.filter(x => x.vence < p.hoy && x.tipo !== 'fijo');

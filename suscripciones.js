@@ -85,11 +85,43 @@
   }
   const porCobrar = (filas, hoy, plazo = 30) => filas.filter(f => [...PAGAN, 'confirmar'].includes(f.estado) && (f.estado === 'cobrada' || dias(hoy, f.proximo) <= plazo));
 
-  if (typeof module !== 'undefined') { module.exports = { SERVICIO, sumarAvisos, cadenas, listar, totales, porCobrar }; return; }
+  /* Soles por unidad de cada moneda. Referencia por si la consulta diaria no responde. */
+  const CAMBIO = { fecha: '2027-01-01', USD: 3.503, EUR: 3.693, GBP: 4.437 };
+  /* datos = { date, pen: { usd, eur, gbp } }: cuánto vale un sol. Una cifra imposible no reemplaza a la de referencia. */
+  function leerCambio(datos) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(datos?.date)) return null;
+    const c = { fecha: datos.date };
+    for (const m of ['USD', 'EUR', 'GBP']) {
+      const n = 1 / datos.pen?.[m.toLowerCase()];
+      if (!(n > CAMBIO[m] / 2 && n < CAMBIO[m] * 2)) return null;
+      c[m] = Math.round(n * 10000) / 10000;
+    }
+    return c;
+  }
+  const aSoles = (monto, moneda, cambio) => Math.round(monto * (moneda === 'PEN' ? 1 : cambio[moneda] || 0) * 100) / 100;
+  const sumaSoles = (porMoneda, cambio) => Math.round(Object.entries(porMoneda).reduce((a, [m, n]) => a + aSoles(n, m, cambio), 0) * 100) / 100;
+
+  if (typeof module !== 'undefined') { module.exports = { SERVICIO, sumarAvisos, cadenas, listar, totales, porCobrar, CAMBIO, leerCambio, aSoles, sumaSoles }; return; }
 
   /* ---- Conexión con app.js ---- */
   const SIMBOLO = { PEN: 'S/', USD: 'US$', EUR: '€', GBP: '£' };
   const precio = (m, moneda) => moneda === 'PEN' ? money(m) : `${SIMBOLO[moneda] || ''} ${m.toFixed(2)}`;
+  /* Tipo de cambio del día: se consulta una vez al día y no se envía ningún dato. El que se anote en Respaldo manda para los dólares. */
+  const GUARDADO = 'mis-finanzas-cambio', URL_CAMBIO = 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/pen.min.json';
+  let delDia = CAMBIO;
+  try { const g = JSON.parse(localStorage.getItem(GUARDADO)); if (g?.visto && ['USD', 'EUR', 'GBP'].every(m => g[m] > 0)) delDia = g; } catch {}
+  const cambio = () => state.correo.tc > 0 ? { ...delDia, USD: state.correo.tc } : delDia;
+  async function actualizarCambio() {
+    if (delDia.visto === todayISO()) return;
+    try {
+      const res = await fetch(URL_CAMBIO, { credentials: 'omit', referrerPolicy: 'no-referrer' }), c = res.ok && leerCambio(await res.json());
+      if (!c) return;
+      delDia = { ...c, visto: todayISO() };
+      try { localStorage.setItem(GUARDADO, JSON.stringify(delDia)); } catch {}
+      render();
+    } catch {} // sin conexión: sigue el último conocido
+  }
+  window.enSoles = (monto, moneda) => aSoles(monto, moneda, cambio()); // lo usa plan.js
   const corta = iso => new Date(iso + 'T12:00').toLocaleDateString('es-PE', { day: 'numeric', month: 'short', year: iso.slice(0, 4) === todayISO().slice(0, 4) ? undefined : 'numeric' }).replace('.', '');
   const cuando = f => { const n = dias(todayISO(), f.proximo); return n < 0 ? `debió cobrar el ${corta(f.proximo)}` : n === 0 ? 'hoy' : n === 1 ? 'mañana' : `${corta(f.proximo)}, en ${n} días`; };
   const etiqueta = f => {
@@ -108,20 +140,26 @@
   const fila = f => {
     const id = `data-id="${esc(f.id)}"`;
     return `<article class="sus-item"><div class="row-between"><h3>${esc(f.nombre)}</h3>${etiqueta(f)}</div>
-      <p><strong>${f.monto > 0 ? precio(f.monto, f.moneda) : 'Monto no indicado'}</strong>${f.monto > 0 && f.cada ? ` <span class="muted">${f.cada === 'anio' ? 'al año' : 'al mes'}</span>` : ''}<br><span class="muted">${detalle(f)}</span></p>
+      <p><strong>${f.monto > 0 ? precio(f.monto, f.moneda) : 'Monto no indicado'}</strong>${f.monto > 0 && f.cada ? ` <span class="muted">${f.cada === 'anio' ? 'al año' : 'al mes'}</span>` : ''}${f.monto > 0 && f.moneda !== 'PEN' ? ` <span class="muted">(aprox. ${money(enSoles(f.monto, f.moneda))})</span>` : ''}<br><span class="muted">${detalle(f)}</span></p>
       <div class="btn-row">${['cancelada', 'cobrada'].includes(f.estado) ? `<button type="button" data-su="activa" ${id}>Sigue activa</button>` : ''}
         ${['pasada', 'termina', 'cancelada'].includes(f.estado) ? '' : `<button type="button" data-su="cancelada" ${id}>${f.estado === 'cobrada' ? 'Ya la cancelé de nuevo' : 'Ya la cancelé'}</button>`}
         ${f.manual ? `<button type="button" data-su="borrar" ${id}>Eliminar</button>` : `<button type="button" data-su="oculta" ${id}>No es suscripción</button>`}</div></article>`;
   };
-  const enTexto = t => Object.entries(t).map(([k, n]) => precio(n, k)).join(' + ');
+  /* De dónde sale la parte convertida del total. */
+  const origen = (...sumas) => {
+    const otras = [...new Set(sumas.flatMap(Object.keys))].filter(m => m !== 'PEN');
+    if (!otras.length) return '';
+    const c = cambio();
+    return `Aproximado: incluye ${otras.map(m => `${precio(sumas.reduce((a, s) => a + (s[m] || 0), 0), m)} a S/ ${c[m].toFixed(2)}`).join(' y ')}. Tu banco puede usar otro tipo de cambio.`;
+  };
 
   window.suscripcionesVivas = hoy => listar(state, hoy).filter(f => PAGAN.includes(f.estado) && f.monto > 0);
   window.SERVICIO_SUSCRIPCION = SERVICIO; // lo usa habitos.js
   window.suscripcionesAvisos = nuevos => sumarAvisos(state.suscripciones, nuevos);
   window.renderSuscripciones = () => {
     const hoy = todayISO(), filas = listar(state, hoy), viejas = filas.filter(f => ['pasada', 'cancelada'].includes(f.estado)), vivas = filas.filter(f => !viejas.includes(f));
-    const t = totales(filas), seguras = enTexto(t.seguras), dudas = enTexto(t.confirmar);
-    $('suTotal').innerHTML = seguras || dudas ? `Al mes suman <strong>${seguras || money(0)}</strong>${dudas ? ` <span class="muted">y hasta ${dudas} más por confirmar</span>` : ''}` : '';
+    const t = totales(filas), seguras = sumaSoles(t.seguras, cambio()), dudas = sumaSoles(t.confirmar, cambio()), nota = origen(t.seguras, t.confirmar);
+    $('suTotal').innerHTML = seguras || dudas ? `Al mes suman <strong>${money(seguras)}</strong>${dudas ? ` <span class="muted">y hasta ${money(dudas)} más por confirmar</span>` : ''}${nota ? `<br><small class="muted">${esc(nota)}</small>` : ''}` : '';
     $('suLista').innerHTML = vivas.map(fila).join('');
     $('suVacio').hidden = filas.length > 0;
     $('suViejas').hidden = !viejas.length;
@@ -160,4 +198,5 @@
       { id: 'demo2', tipo: 'renueva', servicio: 'midominio-demo.com', fecha: en(200), monto: 75, moneda: 'PEN', cada: 'anio', recibido: 1 }]);
   }
   render();
+  actualizarCambio();
 })();

@@ -224,6 +224,12 @@ function notaDeError(err) {
   }
 }
 
+/* Un ingreso anotado a mano (suelto) puede ser el de este aviso: no fue en efectivo ni entró a la cuenta de otro banco. */
+function mismoBanco(s, t, cuenta) {
+  const c = (s.cuentas || []).find(c => c.id === t.cuentaId), banco = k => String(k || '').split(' ')[0];
+  return t.medio !== 'Efectivo' && (!c || c.claves.some(k => banco(k) === banco(cuenta)));
+}
+
 /* Agrega los avisos a s sin duplicar. Devuelve un resumen. */
 function aplicarAvisos(s, items, nuevoId) {
   const c = s.correo;
@@ -238,6 +244,9 @@ function aplicarAvisos(s, items, nuevoId) {
     const par = x.tipo !== 'devolucion' && parejaYape(s.tx.filter(t => t.monto === monto && (t.tipo === 'ingreso') === (x.tipo === 'ingreso')), x);
     if (par) { unirYape(par, x); vistos.add(x.id); r.enlazados++; continue; }
     const cobro = x.tipo === 'ingreso' ? quienPaga(s, x.comercio, x.fecha, monto, (n, de) => seReconoce(n) && esPagador(n, de)) : undefined;
+    /* Una venta anotada a mano que luego avisa el banco: es el mismo dinero, aunque quien paga no esté en la lista. */
+    const suelto = x.tipo === 'ingreso' && !cobro && s.tx.find(t => t.suelto && !t.correoId && t.monto === monto && Math.abs(dias(t.fecha, x.fecha)) <= 1 && mismoBanco(s, t, x.cuenta));
+    if (suelto) { suelto.correoId = x.id; suelto.cuenta = x.cuenta; vistos.add(x.id); r.enlazados++; continue; }
     if (x.tipo === 'ingreso' && !cobro && (x.fecha < (c.ingresosDesde || '') || !pagadoresDe(s).some(p => esPagador(p, x.comercio)))) { r.otros++; continue; }
     if (x.moneda === 'USD' && !(c.tc > 0)) { r.enDolares++; continue; }
     vistos.add(x.id);
@@ -284,7 +293,7 @@ function aplicarAvisos(s, items, nuevoId) {
   return r;
 }
 
-if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, esYape, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
+if (typeof module !== 'undefined') module.exports = { SCRIPT_ACTUAL, mismoBanco, esYape, sinEcoYape, leerNotificaciones, ultimaParaLector, porCompletar, pagoYape, nombreComercio, esPropio, envioPropio, esPagador, parejaYape, unirYape, categoriaDe, aplicarAvisos, notaDeError, esLimite, resumenCorreo };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {

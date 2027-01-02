@@ -19,7 +19,7 @@ Aunque el repo sea público (necesario para GitHub Pages en cuentas gratuitas), 
 - Gastos fijos vs. variables y fijos pendientes de pago.
 - Gráfico de gastos por categoría y tendencia de los últimos 6 meses.
 - Gastos fijos recurrentes con día de pago y botón "Marcar pagado".
-- Ingresos fijos por semana o por mes, con botón "Lo recibí".
+- Ingresos fijos por semana o por mes, con botón "Lo recibí", e ingresos de una sola vez (una venta) que se unen al aviso del banco si llega.
 - Por cobrar: quién te debe y cuánto, con pagos parciales. No cuenta como ingreso hasta que te pagan.
 - Cuentas: pones el saldo de cada una, tus movimientos lo suben o lo bajan y ves el total. Lo pagado con tarjeta de crédito no baja el saldo hasta que pagas el recibo.
 - En qué gasto: gastos hormiga, snacks, salidas a comer, entretenimiento y lo que gastas en tu pareja, con los lugares donde más se repite.

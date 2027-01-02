@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Mis Finanzas</title>
-  <link rel="stylesheet" href="styles.css?v=40">
+  <link rel="stylesheet" href="styles.css?v=41">
 </head>
 <body>
   <section id="nuPuerta" class="puerta" hidden>
@@ -297,6 +297,23 @@
         </form>
       </div>
       <div class="card">
+        <h2>Agregar un ingreso de una sola vez</h2>
+        <p class="muted">Una venta, un trabajo suelto o un regalo. Suma a lo recibido del mes y a la cuenta donde entró.</p>
+        <form id="unicForm" class="form-grid">
+          <label class="wide">Qué fue <input type="text" id="unicDesc" maxlength="80" required placeholder="Ej. Venta de laptop"></label>
+          <label>Cuánto (S/) <input type="number" id="unicMonto" step="0.01" min="0.01" required></label>
+          <label>Fecha <input type="date" id="unicFecha" required></label>
+          <label>Dónde entró <select id="unicCuenta" required></select></label>
+          <label>Categoría <select id="unicCategoria"></select></label>
+          <label id="unicYaCampo" class="check wide" hidden><input type="checkbox" id="unicYa"> <span id="unicYaTexto"></span></label>
+          <div class="form-actions"><button type="submit" class="primary">Agregar</button></div>
+        </form>
+        <div id="unicDelMes" hidden>
+          <h3 class="cobro-alta">Otros ingresos del mes</h3>
+          <ul id="unicLista" class="legend"></ul>
+        </div>
+      </div>
+      <div class="card">
         <h2>Ingresos fijos del mes</h2>
         <div class="table-wrap" id="inTabla">
           <table>
@@ -532,18 +549,18 @@
   </main>
 
   <div id="toast" role="status"></div>
-  <script src="hora.js?v=40"></script>
-  <script src="nube.js?v=40"></script>
-  <script src="app.js?v=40"></script>
-  <script src="cobrar.js?v=40"></script>
-  <script src="correo.js?v=40"></script>
-  <script src="deudas.js?v=40"></script>
-  <script src="ingresos.js?v=40"></script>
-  <script src="suscripciones.js?v=40"></script>
-  <script src="sip.js?v=40"></script>
-  <script src="cuentas.js?v=40"></script>
-  <script src="bcp.js?v=40"></script>
-  <script src="plan.js?v=40"></script>
-  <script src="habitos.js?v=40"></script>
+  <script src="hora.js?v=41"></script>
+  <script src="nube.js?v=41"></script>
+  <script src="app.js?v=41"></script>
+  <script src="cobrar.js?v=41"></script>
+  <script src="correo.js?v=41"></script>
+  <script src="deudas.js?v=41"></script>
+  <script src="ingresos.js?v=41"></script>
+  <script src="suscripciones.js?v=41"></script>
+  <script src="sip.js?v=41"></script>
+  <script src="cuentas.js?v=41"></script>
+  <script src="bcp.js?v=41"></script>
+  <script src="plan.js?v=41"></script>
+  <script src="habitos.js?v=41"></script>
 </body>
 </html>

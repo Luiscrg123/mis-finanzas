@@ -34,7 +34,21 @@ function vincularCobros(s, coincide) {
   return n;
 }
 
-if (typeof module !== 'undefined') module.exports = { fechasDe, cobroDe, vincularCobros };
+/* Ingreso de una sola vez, con suelto = true. Si el banco ya avisó ese dinero como recibido de otra persona, toma ese aviso para no sumarlo dos veces.
+ * yaEnSaldo: el saldo de la cuenta, puesto ese mismo día, ya lo incluía. Devuelve el aviso que unió, si hubo. */
+function agregarSuelto(s, t, yaEnSaldo, mismoBanco) {
+  const usados = new Set(s.tx.flatMap(x => [x.correoId, x.yapeId]).filter(Boolean));
+  const lejos = a => Math.abs(Date.parse(a.fecha) - Date.parse(t.fecha)) / 86400000;
+  const aviso = s.ajenos.filter(a => a.correoId && !a.propio && a.monto === t.monto && lejos(a) <= 1 && !usados.has(a.correoId) && !usados.has(a.yapeId) && mismoBanco(s, t, a.cuenta))
+    .sort((a, b) => lejos(a) - lejos(b))[0];
+  for (const k of ['correoId', 'yapeId', 'bancoId', 'cuenta']) if (aviso?.[k]) t[k] = aviso[k];
+  t.suelto = true; s.tx.push(t);
+  const c = s.cuentas.find(c => c.id === t.cuentaId);
+  if (yaEnSaldo && c && c.fecha === t.fecha) c.vistos.push(t.id);
+  return aviso;
+}
+
+if (typeof module !== 'undefined') module.exports = { agregarSuelto, fechasDe, cobroDe, vincularCobros };
 
 /* ---- Conexión con app.js ---- */
 if (typeof document !== 'undefined') {
@@ -49,6 +63,7 @@ if (typeof document !== 'undefined') {
     const hoy = todayISO(), ing = monthTx().filter(t => t.tipo === 'ingreso');
     const cobros = state.ingresos.flatMap(f => fechasDe(f, month).map(vence => ({ f, vence, t: cobroDe(f, vence, state.tx) }))).sort((a, b) => a.vence.localeCompare(b.vence));
     const falta = cobros.filter(c => !c.t).reduce((a, c) => a + c.f.monto, 0);
+    pintarSuelto(ing);
     $('inTotal').innerHTML = `Recibiste este mes <strong>${money(sum(ing))}</strong>${falta ? ` <span class="muted">y tienes ${money(falta)} sin marcar como recibido</span>` : ''}`;
     $('inBody').innerHTML = cobros.map(({ f, vence, t }) => `
       <tr>
@@ -64,6 +79,36 @@ if (typeof document !== 'undefined') {
     $('inVacio').hidden = cobros.length > 0;
     $('inLista').innerHTML = state.ingresos.map(f => `<li>${catIcon(f.categoria)} ${esc(f.nombre)}: ${f.cada === 'mes' ? `cada mes, el día ${f.dia}` : `cada ${DIAS[f.dia]}`}
       <span class="val">${money(f.monto)}</span><button class="icon" data-in="monto" data-id="${esc(f.id)}" title="Cambiar monto" aria-label="Cambiar monto">✎</button><button class="icon" data-in="borrar" data-id="${esc(f.id)}" title="Eliminar" aria-label="Eliminar">✕</button></li>`).join('');
+  };
+
+  /* Ingreso de una sola vez. */
+  const EFECTIVO = 'efectivo', enEfectivo = c => c.claves.includes('Efectivo');
+  const cuentaSuelto = () => state.cuentas.find(c => c.id === $('unicCuenta').value);
+  function preguntarSaldo() {
+    const c = cuentaSuelto(), mismo = !!c && c.fecha === $('unicFecha').value;
+    $('unicYaCampo').hidden = !mismo; if (!mismo) $('unicYa').checked = false;
+    else $('unicYaTexto').textContent = `El saldo que pusiste en ${c.nombre} ese día${c.hora ? ` a las ${c.hora}` : ''} ya incluía este dinero`;
+  }
+  function pintarSuelto(ing) {
+    const antes = $('unicCuenta').value, cats = $('unicCategoria');
+    $('unicCuenta').innerHTML = '<option value="">Elige</option>' + state.cuentas.map(c => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')
+      + (state.cuentas.some(enEfectivo) ? '' : `<option value="${EFECTIVO}">Efectivo</option>`) + '<option value="otra">Otra cuenta</option>';
+    $('unicCuenta').value = antes; if ($('unicCuenta').selectedIndex < 0) $('unicCuenta').value = '';
+    fillCats(cats, 'ingreso', cats.value || (state.cats.ingreso.includes('Otros ingresos') ? 'Otros ingresos' : ''));
+    preguntarSaldo();
+    const otros = ing.filter(t => !t.ingresoId && !t.cobroId).sort(masReciente);
+    $('unicDelMes').hidden = !otros.length;
+    $('unicLista').innerHTML = otros.map(t => `<li>${catIcon(t.categoria)} ${corta(t.fecha)} · ${esc(t.desc || t.categoria)}<span class="val">${money(t.monto)}</span><button class="icon" data-act="deleteTx" data-id="${esc(t.id)}" title="Eliminar" aria-label="Eliminar">✕</button></li>`).join('');
+  }
+  $('unicCuenta').onchange = $('unicFecha').onchange = preguntarSaldo;
+  $('unicForm').onsubmit = e => {
+    e.preventDefault();
+    const monto = Math.round(parseFloat($('unicMonto').value) * 100) / 100, desc = $('unicDesc').value.trim(), fecha = $('unicFecha').value, c = cuentaSuelto();
+    if (!desc || !fecha || !(monto > 0) || !$('unicCuenta').value) return;
+    const t = { id: uid(), tipo: 'ingreso', fecha, monto, categoria: $('unicCategoria').value, desc, medio: $('unicCuenta').value === EFECTIVO || (c && enEfectivo(c)) ? 'Efectivo' : 'Transferencia', ...(c && { cuentaId: c.id }) };
+    const aviso = agregarSuelto(state, t, $('unicYa').checked, mismoBanco);
+    save(); e.target.reset(); $('unicFecha').value = todayISO(); render();
+    toast(aviso ? `Ingreso registrado. Es el que el banco avisó: ${aviso.desc}` : c && fecha < c.fecha ? `Ingreso registrado. El saldo de ${c.nombre} no cambia: lo pusiste después de esa fecha` : 'Ingreso registrado');
   };
 
   function campos() {
@@ -110,5 +155,5 @@ if (typeof document !== 'undefined') {
 
   /* Ejemplo inventado para ?demo=1. */
   if (DEMO) state.ingresos.push({ id: uid(), nombre: 'Clases particulares', monto: 80, cada: 'semana', dia: 5, medio: 'Yape/Plin', categoria: 'Freelance', desde: todayISO().slice(0, 7) + '-01' });
-  $('inDesde').value = todayISO(); campos(); render();
+  $('inDesde').value = $('unicFecha').value = todayISO(); campos(); render();
 }

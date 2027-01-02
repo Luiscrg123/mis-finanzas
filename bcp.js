@@ -88,7 +88,8 @@ function aplicarBcp(s, e, nuevoId, anotar) {
   const dias = (a, b) => Math.abs(Date.parse(a.fecha) - Date.parse(b.fecha)) / 86400000;
   const palabras = t => planoBcp(String(t || '').replace(/^(PLIN-|(Yape|Plin) (de|a) |Recibido de |Devolución )/i, '')).split(/[^A-Z0-9]+/).filter(p => p.length >= 3);
   const parecido = (t, x) => { const b = palabras(avisosLib.nombreComercio(x.comercio)); return !x.sinNombre && palabras(t.comercio || t.desc).some(p => b.some(q => p.startsWith(q) || q.startsWith(p))); };
-  const libres = new Set(todos.filter(t => t.correoId && !t.bancoId && !/^bcp-/.test(t.correoId) && /^BCP/.test(t.cuenta) && t.medio !== 'Crédito'));
+  const enTx = new Set(s.tx.map(t => t.correoId).filter(Boolean)); // lo recibido que ya se anotó como ingreso cuenta una vez
+  const libres = new Set(todos.filter(t => !(s.ajenos.includes(t) && enTx.has(t.correoId)) && t.correoId && !t.bancoId && !/^bcp-/.test(t.correoId) && /^BCP/.test(t.cuenta) && t.medio !== 'Crédito'));
   const esAjeno = new Set(s.ajenos), deYape = t => avisosLib.esYape(t.correoId) || avisosLib.esYape(t.yapeId);
   const signo = t => esAjeno.has(t) ? t.monto > 0 : t.tipo === 'ingreso', igual = (t, x) => signo(t) === (x.tipo !== 'gasto') && Math.round(Math.abs(t.monto) * 100) === Math.round(x.monto * 100)
     && (!esAjeno.has(t) || x.sinNombre || !!t.propio === !!x.propio);
